@@ -1,0 +1,70 @@
+name: Zexora Alpha — build and test
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: zexora-alpha-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            artifact: Linux-x64
+          - os: windows-2022
+            artifact: Windows-x64
+            vcvars: amd64
+          - os: macos-26
+            artifact: macOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_PLATFORM: zexora-alpha
+      BUILD_TYPE: Release
+      CMAKE_OSX_ARCHITECTURES: x86_64;arm64
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: zulu
+          java-version: "17"
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-dependencies
+        with:
+          build-type: Release
+          artifact-name: ${{ matrix.artifact }}
+          vcvars-arch: ${{ matrix.vcvars || 'amd64' }}
+          qt-version: 6.11.2
+      - name: Configure
+        run: |
+          cmake --preset default -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-alpha -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D Launcher_MSA_CLIENT_ID= -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL=
+      - name: Compile
+        run: cmake --build --preset default --config Release --parallel 2
+      - name: Test
+        run: ctest --preset ci --build-config Release
+      - name: Install development tree
+        run: |
+          cmake --install build --config Release --prefix "$PWD/alpha-install"
+          if [ "$RUNNER_OS" = "Windows" ]; then test -f alpha-install/zexoralauncher.exe
+          elif [ "$RUNNER_OS" = "macOS" ]; then test -f alpha-install/ZexoraLauncher.app/Contents/MacOS/zexoralauncher
+          else test -f alpha-install/bin/zexoralauncher; fi
+      - name: Upload unsigned development artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-3.0.0-alpha.1-${{ matrix.artifact }}
+          path: alpha-install/
+          if-no-files-found: error
