@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import zipfile
 
@@ -61,6 +62,74 @@ def convert(source, output, loader_version=None):
             output.unlink(missing_ok=True)
             raise
 
+def restore_backup(source, destination):
+    """Copy a native snapshot to a NEW sibling instance, with the launcher closed."""
+    def linked(path):
+        return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+    # Only snapshots in the launcher's backup directory may be restored.
+    if linked(source) or linked(source.parent) or source.parent.name != ".zexora-backups":
+        raise ValueError("Select an instance snapshot in .zexora-backups")
+    source = source.resolve(strict=True)
+    instances = source.parent.parent
+    if destination.parent.resolve(strict=True) != instances or destination.name.startswith("."):
+        raise ValueError("Destination must be a new visible sibling instance")
+    destination = instances / destination.name
+    if destination.exists() or linked(destination):
+        raise FileExistsError("Destination already exists; choose a different instance name")
+    if not source.is_dir() or not all((source / n).is_file() for n in ("instance.cfg", "mmc-pack.json")):
+        raise ValueError("Snapshot is missing instance metadata")
+    for path in source.rglob("*"):
+        if linked(path) or not (path.is_file() or path.is_dir()):
+            raise ValueError("Snapshot contains links or special files")
+    # Exclusive creation: never overwrite an existing instance. The caller must
+    # keep the launcher/game closed until this operation completes.
+    destination.mkdir()
+    try:
+        shutil.copytree(source, destination, dirs_exist_ok=True, symlinks=True)
+    except BaseException:
+        shutil.rmtree(destination)
+        raise
+    return destination
+
+
+def restore_self_test(root):
+    instances = root / "instances"
+    source = instances / ".zexora-backups" / "test-snapshot"
+    (source / "minecraft/saves/world").mkdir(parents=True)
+    (source / "instance.cfg").write_text("[General]\nInstanceType=OneSix\n")
+    (source / "mmc-pack.json").write_text("{}")
+    world = source / "minecraft/saves/world/level.dat"
+    world.write_bytes(b"backup world")
+    target = instances / "restored"
+    restore_backup(source, target)
+    restored = target / "minecraft/saves/world/level.dat"
+    assert restored.read_bytes() == world.read_bytes()
+    restored.write_bytes(b"changed")
+    assert world.read_bytes() == b"backup world"
+    try:
+        restore_backup(source, target)
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("Existing destination was accepted")
+    assert restored.read_bytes() == b"changed"
+    link = source / "unsafe-link"
+    try:
+        link.symlink_to(world)
+    except (OSError, NotImplementedError):
+        pass
+    else:
+        try:
+            restore_backup(source, instances / "unsafe")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Symlink was accepted")
+        assert not (instances / "unsafe").exists()
+    print("Backup restore fixture PASS")
+
+
 def self_test():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -78,16 +147,22 @@ def self_test():
             assert json.loads(z.read("mmc-pack.json"))["components"][1]["uid"] == LOADERS["fabric"]
         assert (game / "saves/world.dat").read_bytes() == b"world"
         print("Migration fixture PASS")
+        restore_self_test(root)
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("source", nargs="?", type=Path)
     p.add_argument("output", nargs="?", type=Path)
     p.add_argument("--loader-version")
+    p.add_argument("--restore-backup", action="store_true", help="With launcher and game closed, copy a native .zexora-backups snapshot to a NEW sibling instance directory.")
     p.add_argument("--self-test", action="store_true")
     a = p.parse_args()
     if a.self_test:
         self_test()
+    elif a.restore_backup and a.source and a.output:
+        if a.loader_version:
+            p.error("--loader-version is not applicable to backup restore")
+        print(f"Restored to {restore_backup(a.source, a.output)}; original snapshot retained.")
     elif a.source and a.output:
         convert(a.source, a.output, a.loader_version)
         print("Import this ZIP via Add Instance / Import.")
