@@ -1336,7 +1336,9 @@ if(APPLE)
     endif()
 endif()
 
-add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
+# Generate normal resource sources instead of Qt resource helper targets.
+qt_add_resources(ZEXORA_TOOL_RESOURCES resources/zexora_tools.qrc)
+add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS} ${ZEXORA_TOOL_RESOURCES})
 option(ZEXORA_ENABLE_UI_AUTOTEST "Enable isolated CI-only screenshot smoke test" OFF)
 if(ZEXORA_ENABLE_UI_AUTOTEST)
     target_compile_definitions(${Launcher_Name} PRIVATE ZEXORA_UI_AUTOTEST)
@@ -1363,13 +1365,6 @@ if(DEFINED Launcher_APP_BINARY_DEFS)
     target_compile_definitions(${Launcher_Name} PRIVATE ${Launcher_APP_BINARY_DEFS})
     target_compile_definitions(Launcher_logic PRIVATE ${Launcher_APP_BINARY_DEFS})
 endif()
-
-qt_add_resources(${Launcher_Name} "zexora_tools"
-    PREFIX "/zexora-tools"
-    BASE "${CMAKE_SOURCE_DIR}/tools"
-    FILES "${CMAKE_SOURCE_DIR}/tools/zexora_builder.py"
-          "${CMAKE_SOURCE_DIR}/tools/zexora_migrate.py"
-)
 
 install(TARGETS ${Launcher_Name}
     RUNTIME_DEPENDENCY_SET LAUNCHER_DEPENDENCY_SET

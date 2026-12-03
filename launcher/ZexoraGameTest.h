@@ -35,6 +35,12 @@ inline void scheduleZexoraGameTest(Application& app)
         return;
     }
     QTimer::singleShot(1000, &app, [&app, mode] {
+        if (!QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_builder.py")) ||
+            !QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_migrate.py"))) {
+            qCritical() << "GameTest: bundled Zexora tools missing";
+            QCoreApplication::exit(1);
+            return;
+        }
         if (mode == QStringLiteral("backup")) {
             const auto source = QDir::current().absoluteFilePath("instances/ci-test");
             QString path, error;
