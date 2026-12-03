@@ -102,6 +102,13 @@ inline void scheduleZexoraAutoTest(Application& app)
                     ok = false;
                 }
             }
+            const auto* lib = window->findChild<QLabel*>(QStringLiteral("zexoraLibraryTitle"));
+            const auto lang = qEnvironmentVariable("ZEXORA_TEST_LOCALE");
+            if (!lib || (lang.startsWith("ru") && lib->text() != QString::fromUtf8("Библиотека")) ||
+                (lang.startsWith("uk") && lib->text() != QString::fromUtf8("Бібліотека"))) {
+                qCritical() << "AutoTest: Zexora library localization mismatch";
+                ok = false;
+            }
             QFontMetrics metrics(window->font());
             // Check representative Latin and Cyrillic glyphs, including Ukrainian.
             const QString sample = QString::fromUtf8("Zexora 123 ABC abc АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ єіїґ ЄІЇҐ");

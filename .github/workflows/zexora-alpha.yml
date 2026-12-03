@@ -165,7 +165,7 @@ jobs:
         run: sudo apt-get install -y scrot xdotool x11-xserver-utils libgl1-mesa-dri libgl1 libopenal1
       - name: Real metadata and official demo GameTest
         if: runner.os == 'Linux'
-        timeout-minutes: 32
+        timeout-minutes: 65
         run: |
           xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_game_test.py --exe alpha-install/bin/zexoralauncher --out gametest-report
       - name: Upload GameTest evidence

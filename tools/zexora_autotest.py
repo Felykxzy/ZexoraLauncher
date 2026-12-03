@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -33,6 +34,7 @@ def pdf_report(out, results, locale):
                + " | " + str(len(row["screenshots"])) + f"/{len(EXPECTED)} " + ("скриншотов" if ru else "screenshots"), fill="#66db96" if row["ok"] else "#ff7474", font=font(30))
     for i, line in enumerate(("Настоящий лаунчер, русская локализация, изолированные данные.", "Скриншоты не макеты. Диалоги закрываются без изменений.", "Авторизация Microsoft и игровой процесс не проверяются здесь.", "Возможны непереведённые строки. Требуется визуальная проверка.") if ru else ("Real launcher executable, selected locale, isolated data.", "Screenshots are not mockups. Dialogs are dismissed without changes.", "No Microsoft login, mod installation or Minecraft gameplay tested.", "Visual review remains necessary; glyph checks are not full localization tests.")):
         d.text((65, 530+i*52), line, fill="#c2cbd8", font=font(22))
+    d.text((65, 465), "First screenshot ms / peak launcher RSS KiB: " + " | ".join(str(r["first_screenshot_ms"]) + " / " + str(r["peak_launcher_rss_kib"]) for r in results), fill="#bbc5d4", font=font(20))
     pages.append(cover)
     for row in results:
         for name in row["screenshots"]:
@@ -45,7 +47,7 @@ def pdf_report(out, results, locale):
             draw.text((50, 30), (("ТЁМНАЯ" if row["theme"] == "dark" else "СВЕТЛАЯ") + " / " + dict(zip(EXPECTED, ("Библиотека", "Настройки", "Аккаунты", "О программе", "Создание сборки", "Фон отключён")))[name]) if ru else row["theme"].upper()+" / "+name, fill="#ffb020", font=font(28))
             page.paste(pic, ((1400-pic.width)//2, 100+(840-pic.height)//2))
             pages.append(page)
-    pages[0].save(out / ("Zexora_3.0.0_Beta1_AutoTest_RU.pdf" if ru else "Zexora_3.0.0_Beta1_AutoTest.pdf"), save_all=True, append_images=pages[1:], resolution=120)
+    pages[0].save(out / ("Zexora_3.0.0_Beta1_AutoTest_" + locale.split("_")[0].upper() + ".pdf"), save_all=True, append_images=pages[1:], resolution=120)
 
 
 def language_catalog(language):
@@ -98,11 +100,31 @@ def main():
                 encoding="utf-8")
             env = dict(os.environ, CI="true", ZEXORA_UI_AUTOTEST=str(root.resolve()), QT_QPA_PLATFORM="xcb", ZEXORA_TEST_LOCALE=locale)
             code = -1
+            startup_ms, peak_rss_kib = None, 0
             with (dest / "process.log").open("wb") as log:
                 try:
-                    proc = subprocess.run([str(exe), "--dir", str(root), "--alive"], cwd=root, env=env,
-                                          stdout=log, stderr=subprocess.STDOUT, timeout=100)
-                    code = proc.returncode
+                    started = time.monotonic()
+                    proc = subprocess.Popen([str(exe), "--dir", str(root), "--alive"], cwd=root, env=env,
+                                            stdout=log, stderr=subprocess.STDOUT)
+                    try:
+                        while proc.poll() is None:
+                            now = time.monotonic()
+                            if startup_ms is None and (root / "autotest-shots/01-library.png").is_file():
+                                startup_ms = round((now-started)*1000)
+                            try:
+                                status = Path(f"/proc/{proc.pid}/status").read_text()
+                                rss = next((int(x.split()[1]) for x in status.splitlines() if x.startswith("VmHWM:")), 0)
+                                peak_rss_kib = max(peak_rss_kib, rss)
+                            except (OSError, ValueError, IndexError):
+                                pass
+                            if now-started > 100:
+                                raise subprocess.TimeoutExpired(proc.args, 100)
+                            time.sleep(0.1)
+                        code = proc.returncode
+                    finally:
+                        if proc.poll() is None:
+                            proc.kill()
+                            proc.wait()
                 except subprocess.TimeoutExpired:
                     log.write(b"\nAutoTest timed out (possible unexpected modal or startup hang)\n")
                 except OSError as exc:
@@ -125,7 +147,8 @@ def main():
                         shutil.copy2(log, dest / log.name)
             alive = (root / "live.check").is_file()
             ok = code == 0 and alive and len(found) == len(EXPECTED)
-            results.append(dict(theme=theme, ok=ok, exit_code=code, alive=alive, screenshots=found))
+            results.append(dict(theme=theme, ok=ok, exit_code=code, alive=alive, screenshots=found,
+                                first_screenshot_ms=startup_ms, peak_launcher_rss_kib=peak_rss_kib))
     (out / "report.json").write_text(json.dumps({"commit": os.getenv("GITHUB_SHA"), "locale": locale, "results": results}, indent=2), encoding="utf-8")
     pdf_report(out, results, locale)
     print(json.dumps(results, indent=2))

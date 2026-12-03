@@ -30,7 +30,8 @@ CASES = (
 
 def fixture(root, mc, loader="", version=""):
     (root / ".zexora-ci-fixture").touch()
-    java = Path(os.environ["JAVA_HOME"]) / "bin" / "java"
+    java_home = os.environ.get("JAVA_HOME_17_X64", os.environ["JAVA_HOME"]) if mc == "1.20.1" else os.environ["JAVA_HOME"]
+    java = Path(java_home) / "bin" / "java"
     (root / "zexoralauncher.cfg").write_text(
         "[General]\nConfigVersion=1.3\nLanguage=en_US\nApplicationTheme=dark\nIconTheme=flat_white\n"
         "IgnoreJavaWizard=true\nUserAskedAboutAutomaticJavaDownload=true\n"
@@ -106,22 +107,30 @@ def game_window(proc, mc):
     return None
 
 
-def demo(exe, root, out):
-    mc = "1.21.1"
-    inst = fixture(root, mc)
-    screenshot = out / "vanilla-demo.png"
+def demo(exe, root, out, name="Vanilla", mc="1.21.1", loader="", version=""):
+    inst = fixture(root, mc, loader, version)
+    prefix = name.lower() + "-demo"
+    screenshot = out / (prefix + ".png")
     reason, title = "No verified Minecraft window before deadline", ""
     ok = False
-    with (out / "vanilla-demo-launcher.log").open("wb") as log:
+    with (out / (prefix + "-launcher.log")).open("wb") as log:
         proc = subprocess.Popen([str(exe), "--dir", str(root)], cwd=root,
-                                env=env_for(root, "demo", mc),
+                                env=env_for(root, "demo", mc, loader, version),
                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             deadline = time.monotonic() + 480
             while time.monotonic() < deadline and proc.poll() is None:
                 window = game_window(proc, mc)
                 logs = list(inst.glob("*/logs/latest.log"))
-                evidence = any("Render thread" in p.read_text(errors="replace") for p in logs)
+                evidence = False
+                for path in logs:
+                    data = path.read_text(errors="replace")
+                    loader_evidence = {"Fabric": ("Fabric Loader", "fabricloader"),
+                                       "Forge": ("MinecraftForge", "Forge mod loading", "Forge Mod Loader"),
+                                       "NeoForge": ("NeoForge", "neoforge"),
+                                       "Quilt": ("Quilt Loader", "quilt_loader")}
+                    evidence = evidence or ("Render thread" in data and
+                        (not loader or any(x.lower() in data.lower() for x in loader_evidence[name])))
                 if window and evidence:
                     time.sleep(8)
                     second = game_window(proc, mc)
@@ -139,9 +148,9 @@ def demo(exe, root, out):
         finally:
             stop_group(proc)
     for path in inst.glob("*/logs/latest.log"):
-        shutil.copy2(path, out / "vanilla-demo-game.log")
+        shutil.copy2(path, out / (prefix + "-game.log"))
         break
-    return dict(case="Vanilla demo", scope="official demo startup and visible Java game window",
+    return dict(case=name + " demo", scope="official demo startup, visible Java window and loader log evidence when applicable",
                 mc=mc, ok=ok, title=title, reason=reason)
 
 
@@ -224,14 +233,15 @@ def main():
     for name, mc, loader, version in CASES:
         with tempfile.TemporaryDirectory(prefix=".zexora-game-", dir=Path.cwd()) as temp:
             results.append(resolve(exe, Path(temp), out, name, mc, loader, version))
-    with tempfile.TemporaryDirectory(prefix=".zexora-demo-", dir=Path.cwd()) as temp:
-        results.append(demo(exe, Path(temp), out))
+    for name, mc, loader, version in CASES:
+        with tempfile.TemporaryDirectory(prefix=".zexora-demo-", dir=Path.cwd()) as temp:
+            results.append(demo(exe, Path(temp), out, name, mc, loader, version))
     with tempfile.TemporaryDirectory(prefix=".zexora-pack-", dir=Path.cwd()) as temp:
         results.append(pack_import(exe, Path(temp), out))
     with tempfile.TemporaryDirectory(prefix=".zexora-backup-", dir=Path.cwd()) as temp:
         results.append(backup_test(exe, Path(temp), out))
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
-              "limits": "No real account, full-game ownership or modded gameplay tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
+              "limits": "Official demo startup only: no real account, full-game ownership, world gameplay or third-party mod compatibility tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     lines = ["# Zexora 3.0 Beta 1 — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
