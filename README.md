@@ -1,4 +1,4 @@
-# Zexora Launcher — 3.0.0 Alpha 5
+# Zexora Launcher — 3.0.0 RC 1
 
 Independent experimental Minecraft launcher based on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), derived from MultiMC and PolyMC. **Not endorsed by or affiliated with Prism Launcher.**
 
@@ -58,3 +58,6 @@ Help > Horizon (Experimental) starts a user-selected, trusted installed Horizon 
 
 ### Microsoft account configuration
 CI reads the public application client ID from the GitHub Actions repository variable `ZEXORA_MSA_CLIENT_ID`. Use only an application registration approved for the Minecraft authentication APIs; never store a client secret in a desktop launcher. If no ID is configured, the account page keeps Add Microsoft visible and explains the missing configuration instead of hiding it. A local override is already available in Settings > APIs; restart after changing it. Offline profiles retain upstream ownership verification. A real Microsoft sign-in has not been verified by CI.
+
+## 3.0.0 RC 1 — Release candidate
+Windows x64 installer and ZIP, Linux x86_64 AppImage and tar.gz, SHA256 checksums. The release is published from the exact tested develop commit only after both CI jobs pass. Packages are unsigned; macOS is deferred. Horizon is a separate experimental bridge, not bundled. Remote AI and real Microsoft authentication are not validated; approved OAuth credentials are required. Back up worlds before testing. Stable/main promotion is separate.

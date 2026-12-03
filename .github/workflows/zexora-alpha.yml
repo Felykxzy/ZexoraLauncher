@@ -2,7 +2,6 @@ name: Zexora Alpha — build and test
 on:
   push:
     branches: [develop]
-    tags: ['v3.0.0-beta.1']
   workflow_dispatch:
 permissions:
   contents: read
@@ -120,7 +119,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Beta1-AutoTest
+          name: Zexora-RC1-AutoTest
           path: autotest-report/
           if-no-files-found: warn
       - name: Native Russian UI AutoTest
@@ -132,7 +131,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Beta1-AutoTest-RU
+          name: Zexora-RC1-AutoTest-RU
           path: autotest-ru-report/
           if-no-files-found: warn
       - name: Native Ukrainian UI AutoTest
@@ -144,7 +143,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Beta1-AutoTest-UK
+          name: Zexora-RC1-AutoTest-UK
           path: autotest-uk-report/
           if-no-files-found: warn
       - name: Migration converter tests
@@ -154,7 +153,7 @@ jobs:
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.0.0-beta.1-${{ matrix.artifact }}
+          name: Zexora-3.0.0-rc.1-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -176,7 +175,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Beta1-GameTest
+          name: Zexora-RC1-GameTest
           path: gametest-report/
           if-no-files-found: warn
       - name: Summarize GameTest
@@ -213,9 +212,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-beta.1-macOS.dmg
-          hdiutil verify packages/ZexoraLauncher-3.0.0-beta.1-macOS.dmg
-          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-beta.1-macOS.zip
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-rc.1-macOS.dmg
+          hdiutil verify packages/ZexoraLauncher-3.0.0-rc.1-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-rc.1-macOS.zip
       - name: Package Linux AppImage
         if: runner.os == 'Linux'
         run: |
@@ -228,17 +227,17 @@ jobs:
           ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
           ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
           mv install-appdir/sharun install-appdir/AppRun
-          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-beta.1-Linux-x86_64.AppImage
+          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-rc.1-Linux-x86_64.AppImage
           chmod +x packages/*.AppImage
-          tar -czf packages/ZexoraLauncher-3.0.0-beta.1-Linux-x86_64.tar.gz -C install-appdir .
+          tar -czf packages/ZexoraLauncher-3.0.0-rc.1-Linux-x86_64.tar.gz -C install-appdir .
       - name: Upload distribution packages
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Beta1-packages-${{ matrix.artifact }}
+          name: Zexora-RC1-packages-${{ matrix.artifact }}
           path: packages/
           if-no-files-found: error
   publish:
-    if: startsWith(github.ref, 'refs/tags/v3.0.0-beta.1')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.head_commit.message == 'Release Zexora 3.0.0 RC 1 after successful CI'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -246,18 +245,23 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Zexora-Beta1-packages-*
+          pattern: Zexora-RC1-packages-*
           merge-multiple: true
           path: release
       - name: Publish tested prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: v3.0.0-rc.1
+          TARGET: ${{ github.sha }}
         run: |
           cd release
-          test "$TAG" = v3.0.0-beta.1
-          test -f ZexoraLauncher-3.0.0-beta.1-Windows-x64-Setup.exe
+          test "$TAG" = v3.0.0-rc.1
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
+            echo "Release tag already exists; refusing to overwrite it."
+            exit 1
+          fi
+          test -f ZexoraLauncher-3.0.0-rc.1-Windows-x64-Setup.exe
           # macOS distribution deferred; Windows and Linux prerelease only.
-          test -f ZexoraLauncher-3.0.0-beta.1-Linux-x86_64.AppImage
+          test -f ZexoraLauncher-3.0.0-rc.1-Linux-x86_64.AppImage
           sha256sum ZexoraLauncher-* > SHA256SUMS.txt
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Zexora 3.0.0 Beta 1" --notes "Experimental unsigned Windows and Linux packages. macOS is temporarily unavailable. Automatic update check opens the official release page; no unattended installation. Microsoft and CurseForge require approved credentials. See source for test scope." ZexoraLauncher-* SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 1" --notes "Release candidate for Windows x64 and Linux x64; unsigned packages with SHA256 checksums. Includes Prism-based Java launch, migration, backups, Doctor and local dependency resolver. Horizon is an experimental bridge requiring a separately installed trusted launcher; actual Horizon gameplay is unverified. Remote AI is not enabled by default. Microsoft and CurseForge require approved credentials; real Microsoft sign-in is unverified. macOS deferred. Update checks open the release page; no unattended installation. Back up worlds before testing." ZexoraLauncher-* SHA256SUMS.txt
