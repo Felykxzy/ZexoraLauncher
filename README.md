@@ -28,3 +28,7 @@ Linux CI runs the built executable in a virtual X11 screen with a separate dispo
 ## GameTest (Alpha 4)
 
 The CI-only opt-in test exercises actual online metadata resolution and launch-profile assembly for pinned Vanilla, Fabric, Forge, NeoForge and Quilt versions. A separate native run requests the existing official Vanilla demo mode with no account. Success requires a Minecraft Java window owned by the isolated test process group and render-thread log evidence, with a screenshot. Reports and logs are uploaded even after failure. No authentication or entitlement checks are modified. No full game, mod installation, modpacks, or modded gameplay is claimed. The feature is restricted to disposable fixture directories and Linux CI test builds.
+
+## macOS build cache
+
+Release CI uses ccache for C/C++ compilation on macOS with a separate 2 GB cache for the universal build and compiler-content checking. Subsequent builds may reuse unchanged compiled objects. Intel and Apple Silicon support, LTO, build parallelism, and all test steps remain unchanged. Cache statistics appear in the job summary; the first run is a cold cache and link time is not cached. Running builds are no longer cancelled by newer pushes to the same branch.

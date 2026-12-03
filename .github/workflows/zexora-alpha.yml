@@ -7,7 +7,8 @@ permissions:
   contents: read
 concurrency:
   group: zexora-alpha-${{ github.ref }}
-  cancel-in-progress: true
+  # Let a running universal macOS build finish instead of cancelling it on every push.
+  cancel-in-progress: false
 jobs:
   build:
     strategy:
@@ -49,11 +50,42 @@ jobs:
           artifact-name: ${{ matrix.artifact }}
           vcvars-arch: ${{ matrix.vcvars || 'amd64' }}
           qt-version: 6.11.2
+      - name: Set up macOS compiler cache
+        if: runner.os == 'macOS'
+        uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          variant: ccache
+          max-size: 2G
+          key: macos-26-${{ runner.arch }}-qt6.11.2-universal-release-v1
+          create-symlink: false
+      - name: Configure macOS compiler cache
+        if: runner.os == 'macOS'
+        run: |
+          ccache --version
+          ccache --zero-stats
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
       - name: Configure
         run: |
-          cmake --preset default -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-alpha -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D Launcher_MSA_CLIENT_ID= -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          compiler_cache=()
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cache_exe="$(command -v ccache)"
+            compiler_cache=(-D "CMAKE_C_COMPILER_LAUNCHER=$cache_exe" -D "CMAKE_CXX_COMPILER_LAUNCHER=$cache_exe")
+          fi
+          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-alpha -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D Launcher_MSA_CLIENT_ID= -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
       - name: Compile
         run: cmake --build --preset default --config Release --parallel 2
+      - name: Show macOS cache statistics
+        if: always() && runner.os == 'macOS'
+        run: |
+          if command -v ccache >/dev/null 2>&1; then
+            ccache --show-stats
+            {
+              echo "## macOS compiler cache"
+              echo '~~~text'
+              ccache --show-stats
+              echo '~~~'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Test
         run: ctest --preset ci --build-config Release
       - name: Install development tree
