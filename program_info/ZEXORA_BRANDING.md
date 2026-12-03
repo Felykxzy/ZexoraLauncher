@@ -1,0 +1,1 @@
+Golden cube geometry and palette ported from Zexora 2.x (`minecraft/make_icon.py` and `minecraft/zeksi_qt.py`, commit `14689f4f4cd42967bd0025036402aacf29f76a39`). The original icon generator is retained in `tools/original_zexora_icon.py`. SVG and raster icon resources use the same design. Upstream artwork and credits are preserved in the history and original source files.

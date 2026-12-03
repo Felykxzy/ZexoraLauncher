@@ -58,6 +58,7 @@
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QVBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -153,6 +154,24 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     setWindowIcon(APPLICATION->logo());
     setWindowTitle(APPLICATION->applicationDisplayName());
+    // Use the original Zexora cube and a compact branded toolbar.
+    auto* brand = new QWidget(ui->mainToolBar);
+    brand->setObjectName(QStringLiteral("zexoraBrand"));
+    auto* brandLayout = new QHBoxLayout(brand);
+    brandLayout->setContentsMargins(8, 0, 12, 0);
+    brandLayout->setSpacing(6);
+    auto* brandIcon = new QLabel(brand);
+    brandIcon->setObjectName(QStringLiteral("zexoraBrandIcon"));
+    brandIcon->setPixmap(APPLICATION->logo().pixmap(36, 36));
+    brandLayout->addWidget(brandIcon);
+    auto* brandName = new QLabel(QStringLiteral("Zexora"), brand);
+    brandName->setObjectName(QStringLiteral("zexoraBrandName"));
+    brandLayout->addWidget(brandName);
+    ui->mainToolBar->insertWidget(ui->actionAddInstance, brand);
+    if (auto* button = ui->mainToolBar->widgetForAction(ui->actionAddInstance))
+        button->setObjectName(QStringLiteral("zexoraAddButton"));
+    if (auto* button = ui->instanceToolBar->widgetForAction(ui->actionLaunchInstance))
+        button->setObjectName(QStringLiteral("zexoraLaunchButton"));
 #ifndef QT_NO_ACCESSIBILITY
     setAccessibleName(BuildConfig.LAUNCHER_DISPLAYNAME);
 #endif
@@ -332,7 +351,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         view->setSourceOfGroupCollapseStatus(
             [](const QString& groupName) -> bool { return APPLICATION->instances()->isGroupCollapsed(groupName); });
         connect(view, &InstanceView::groupStateChanged, APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
-        ui->horizontalLayout->addWidget(view);
+        auto* libraryLayout = new QVBoxLayout();
+        libraryLayout->setContentsMargins(18, 14, 18, 10);
+        libraryLayout->setSpacing(8);
+        auto* libraryTitle = new QLabel(tr("Library"), ui->centralWidget);
+        libraryTitle->setObjectName(QStringLiteral("zexoraLibraryTitle"));
+        auto* librarySubtitle = new QLabel(tr("Minecraft instances"), ui->centralWidget);
+        librarySubtitle->setObjectName(QStringLiteral("zexoraLibrarySubtitle"));
+        libraryLayout->addWidget(libraryTitle);
+        libraryLayout->addWidget(librarySubtitle);
+        libraryLayout->addWidget(view, 1);
+        ui->horizontalLayout->addLayout(libraryLayout, 1);
     }
     // The cat background
     {

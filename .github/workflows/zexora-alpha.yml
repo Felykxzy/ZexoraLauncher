@@ -77,12 +77,12 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha1-AutoTest
+          name: Zexora-Alpha2-AutoTest
           path: autotest-report/
           if-no-files-found: warn
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.0.0-alpha.1-${{ matrix.artifact }}
+          name: Zexora-3.0.0-alpha.2-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error

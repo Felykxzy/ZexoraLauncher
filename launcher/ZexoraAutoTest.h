@@ -9,6 +9,9 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QIcon>
+#include <QLabel>
+#include <QImage>
+#include <QPalette>
 #include <QPixmap>
 #include <QTimer>
 #include <QWidget>
@@ -94,6 +97,24 @@ inline void scheduleZexoraAutoTest(Application& app)
             }
             if (QIcon(":/io.github.felykxzy.ZexoraLauncher.svg").isNull()) {
                 qWarning() << "AutoTest: launcher logo unavailable";
+                ok = false;
+            }
+            const auto* brand = window->findChild<QLabel*>(QStringLiteral("zexoraBrandIcon"));
+            const auto* title = window->findChild<QLabel*>(QStringLiteral("zexoraLibraryTitle"));
+            if (!brand || !brand->isVisible() || brand->pixmap().isNull() || !title || !title->isVisible()) {
+                qWarning() << "AutoTest: missing Zexora library branding";
+                ok = false;
+            }
+            const QImage logo = QIcon(":/io.github.felykxzy.ZexoraLauncher.svg").pixmap(256, 256).toImage();
+            if (logo.isNull() || logo.pixelColor(128, 72).rgb() != QColor("#ffd27a").rgb() ||
+                logo.pixelColor(82, 130).rgb() != QColor("#e0860a").rgb() ||
+                logo.pixelColor(173, 130).rgb() != QColor("#ffb020").rgb()) {
+                qWarning() << "AutoTest: expected golden cube colors missing";
+                ok = false;
+            }
+            const QColor background = QApplication::palette().color(QPalette::Window);
+            if (background != QColor("#0b0e13") && background != QColor("#f4f1ec")) {
+                qWarning() << "AutoTest: Zexora theme palette missing";
                 ok = false;
             }
             ok = zexoraCapture(window, "01-library") && ok;

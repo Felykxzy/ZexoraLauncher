@@ -1,17 +1,18 @@
-# Zexora Launcher — 3.0.0 Alpha 1
+# Zexora Launcher — 3.0.0 Alpha 2
 
 Independent experimental Minecraft launcher based on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), derived from MultiMC and PolyMC. **Not endorsed by or affiliated with Prism Launcher.**
 
 This branch is a C++/Qt migration experiment, not a replacement for the existing Zexora 2.x launcher.
 
-## Alpha 1 scope
+## Alpha 2 scope
 
 - Independent name, app ID, executable, configuration and default data directory.
 - Automatic migration from other launchers disabled.
 - Upstream Microsoft, CurseForge and Imgur API credentials disabled; corresponding features require authorized configuration. No upstream automatic updates.
 - Existing Prism engine remains substantially unchanged. Public upstream metadata, translations, legacy libraries and help endpoints are retained for compatibility, subject to their availability and terms.
 - Experimental CI for Windows, Linux and macOS. Artifacts are for development testing, unsigned, not production installers or official releases. Linux install tree may require system Qt/runtime libraries.
-- New UI and Zexora-specific features will be ported after successful builds and smoke tests.
+- Original Zexora golden cube restored for application, Windows, Linux and macOS icon resources; dark/light color palettes ported from 2.x, branded toolbar and library header. Existing Prism actions and instance model remain intact.
+- Full 2.x navigation, layouts and Zexora-specific features are not yet ported.
 
 [Build and test status](https://github.com/Felykxzy/ZexoraLauncher/actions) · [Issues](https://github.com/Felykxzy/ZexoraLauncher/issues)
 
