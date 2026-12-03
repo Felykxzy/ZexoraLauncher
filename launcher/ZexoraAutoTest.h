@@ -82,8 +82,8 @@ inline void scheduleZexoraAutoTest(Application& app)
     QTimer::singleShot(1200, &app, [&app] {
         bool ok = QDir().mkpath("autotest-shots");
         const auto locale = qEnvironmentVariable("ZEXORA_TEST_LOCALE");
-        if (locale.startsWith("ru") && !app.translations()->selectLanguage(locale)) {
-            qCritical() << "AutoTest: Russian catalog could not be installed";
+        if ((locale.startsWith("ru") || locale.startsWith("uk")) && !app.translations()->selectLanguage(locale)) {
+            qCritical() << "AutoTest: Localized catalog could not be installed";
             ok = false;
         }
         auto* window = app.showMainWindow();
@@ -94,11 +94,11 @@ inline void scheduleZexoraAutoTest(Application& app)
         window->resize(1200, 760);
         window->show();
         QTimer::singleShot(1000, &app, [window, ok]() mutable {
-            if (qEnvironmentVariable("ZEXORA_TEST_LOCALE").startsWith("ru")) {
+            if ((qEnvironmentVariable("ZEXORA_TEST_LOCALE").startsWith("ru") || qEnvironmentVariable("ZEXORA_TEST_LOCALE").startsWith("uk"))) {
                 const auto* action = window->findChild<QAction*>(QStringLiteral("actionSettings"));
                 const QRegularExpression cyrillic(QStringLiteral("[А-Яа-яЁё]"));
                 if (!action || !cyrillic.match(action->text()).hasMatch()) {
-                    qCritical() << "AutoTest: settings action is not translated into Russian";
+                    qCritical() << "AutoTest: settings action is not localized";
                     ok = false;
                 }
             }

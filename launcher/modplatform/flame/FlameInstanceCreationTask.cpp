@@ -43,6 +43,8 @@
 #include "modplatform/flame/PackManifest.h"
 
 #include "Application.h"
+#include "ZexoraBackup.h"
+#include "ZexoraStrings.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "Json.h"
@@ -97,7 +99,10 @@ void FlameCreationTask::executeTask()
     BaseInstance* inst = nullptr;
     if (auto originalId = originalInstanceID(); !originalId.isEmpty()) {
         inst = instanceList->getInstanceById(originalId);
-        Q_ASSERT(inst);
+        if (!inst) {
+            emitFailed(tr("The original instance no longer exists."));
+            return;
+        }
     } else {
         inst = instanceList->getInstanceByManagedName(originalName());
 
@@ -786,6 +791,21 @@ void FlameCreationTask::validateOtherResources()
 
 void FlameCreationTask::finishInstall()
 {
+    if (m_oldInstance) {
+        auto* old = *m_oldInstance;
+        QString backup, error;
+        if (!old || old->isRunning()) {
+            emitFailed(zexoraText("Close the game before updating the pack.", "Закройте игру перед обновлением сборки.", "Закрийте гру перед оновленням збірки."));
+            return;
+        }
+        setAbortable(false);
+        setStatus(zexoraText("Creating instance backup...", "Создание резервной копии сборки...", "Створення резервної копії збірки..."));
+        if (!zexoraBackupInstance(old->instanceRoot(), backup, error)) {
+            emitFailed(zexoraText("Backup failed; update cancelled: ", "Ошибка резервного копирования; обновление отменено: ", "Помилка резервного копіювання; оновлення скасовано: ") + error);
+            return;
+        }
+        qInfo() << "Zexora backup created:" << backup;
+    }
     // Update information of the already installed instance, if any.
     if (m_oldInstance) {
         setAbortable(false);

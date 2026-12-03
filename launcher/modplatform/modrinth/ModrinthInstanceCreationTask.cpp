@@ -1,6 +1,8 @@
 #include "ModrinthInstanceCreationTask.h"
 
 #include "Application.h"
+#include "ZexoraBackup.h"
+#include "ZexoraStrings.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "Json.h"
@@ -50,7 +52,10 @@ void ModrinthCreationTask::executeTask()
     BaseInstance* inst = nullptr;
     if (auto originalId = originalInstanceID(); !originalId.isEmpty()) {
         inst = instanceList->getInstanceById(originalId);
-        Q_ASSERT(inst);
+        if (!inst) {
+            emitFailed(tr("The original instance no longer exists."));
+            return;
+        }
     } else {
         inst = instanceList->getInstanceByManagedName(originalName());
 
@@ -94,7 +99,8 @@ void ModrinthCreationTask::executeTask()
     QFileInfo oldIndexFile(oldIndexPath);
     if (oldIndexFile.exists()) {
         std::vector<File> oldFiles;
-        parseManifest(oldIndexPath, oldFiles, false, false);
+        if (!parseManifest(oldIndexPath, oldFiles, false, false))
+            return;
 
         // Let's remove all duplicated, identical resources!
         for (auto filesIterator = m_files.begin(); filesIterator != m_files.end();) {
@@ -343,6 +349,11 @@ bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<F
             File file;
             TRY_INTO(auto path, Json::requireString(modInfo, "path"))
             file.path = path.replace("\\", "/");
+            const auto parts = file.path.split('/');
+            if (file.path.isEmpty() || QDir::isAbsolutePath(file.path) || file.path.contains(':')
+                || parts.contains("..") || parts.contains(".") || parts.contains("")) {
+                return std::unexpected(tr("Invalid relative file path: %1").arg(file.path));
+            }
 
             auto env = modInfo["env"].toObject();
             // 'env' field is optional
@@ -359,6 +370,8 @@ bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<F
             TRY_INTO(file.hash, Json::requireObject(modInfo, "hashes")
                                     .and_then([](const auto& v) { return Json::requireString(v, "sha512"); })
                                     .and_then([](const auto& v) -> Result<QByteArray> { return QByteArray::fromHex(v.toLatin1()); }))
+            if (file.hash.size() != 64)
+                return std::unexpected(tr("Invalid SHA-512 hash: %1").arg(file.path));
             file.hashAlgorithm = QCryptographicHash::Sha512;
 
             // Do not use requireUrl, which uses StrictMode, instead use QUrl's default TolerantMode
@@ -371,7 +384,7 @@ bool ModrinthCreationTask::parseManifest(const QString& indexPath, std::vector<F
 
                 auto downloadUrl = QUrl(download.toString());
 
-                if (!downloadUrl.isValid()) {
+                if (!downloadUrl.isValid() || downloadUrl.scheme() != "https" || downloadUrl.host().isEmpty() || !downloadUrl.userInfo().isEmpty()) {
                     qDebug() << QString("Download URL (%1) for %2 is not a correctly formatted URL").arg(downloadUrl.toString(), file.path);
                     if (isLast && file.downloads.isEmpty()) {
                         return std::unexpected(tr("Download URL for %1 is not a correctly formatted URL").arg(file.path));
@@ -529,6 +542,21 @@ void ModrinthCreationTask::setManagedPack(BaseInstance* instance)
 
 void ModrinthCreationTask::finishInstall()
 {
+    if (m_oldInstance) {
+        auto* old = *m_oldInstance;
+        QString backup, error;
+        if (!old || old->isRunning()) {
+            emitFailed(zexoraText("Close the game before updating the pack.", "Закройте игру перед обновлением сборки.", "Закрийте гру перед оновленням збірки."));
+            return;
+        }
+        setAbortable(false);
+        setStatus(zexoraText("Creating instance backup...", "Создание резервной копии сборки...", "Створення резервної копії збірки..."));
+        if (!zexoraBackupInstance(old->instanceRoot(), backup, error)) {
+            emitFailed(zexoraText("Backup failed; update cancelled: ", "Ошибка резервного копирования; обновление отменено: ", "Помилка резервного копіювання; оновлення скасовано: ") + error);
+            return;
+        }
+        qInfo() << "Zexora backup created:" << backup;
+    }
     // Update information of the already installed instance, if any.
     if (m_oldInstance) {
         setAbortable(false);

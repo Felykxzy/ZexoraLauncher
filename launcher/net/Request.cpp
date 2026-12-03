@@ -193,8 +193,10 @@ void Request::onProgress(qint64 bytesReceived, qint64 bytesTotal)
     // use milliseconds for speed precision
     auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed);
     auto bytesReceivedSince = bytesReceived - m_lastProgressBytes;
-    auto dlSpeedBps = static_cast<double>(bytesReceivedSince) / static_cast<double>(elapsedMs.count()) * 1000;
-    auto remainingTimeS = static_cast<double>(bytesTotal - bytesReceived) / dlSpeedBps;
+    const bool validRate = elapsedMs.count() > 0 && bytesReceivedSince > 0;
+    const auto dlSpeedBps = validRate ? static_cast<double>(bytesReceivedSince) / static_cast<double>(elapsedMs.count()) * 1000 : 0.0;
+    const bool knownEta = validRate && bytesTotal > 0 && bytesTotal >= bytesReceived;
+    const auto remainingTimeS = knownEta ? static_cast<double>(bytesTotal - bytesReceived) / dlSpeedBps : 0.0;
 
     //: Current amount of bytes downloaded, out of the total amount of bytes in the download
     QString dlProgress = tr("%1 / %2")
@@ -202,8 +204,8 @@ void Request::onProgress(qint64 bytesReceived, qint64 bytesTotal)
                              .arg(StringUtils::humanReadableFileSize(static_cast<double>(bytesTotal)));
 
     QString dlSpeedStr;
-    if (elapsedMs.count() > 0) {
-        auto strEta = bytesTotal > 0 ? Time::humanReadableDuration(remainingTimeS) : tr("unknown");
+    if (validRate) {
+        auto strEta = knownEta ? Time::humanReadableDuration(remainingTimeS) : tr("unknown");
         //: Download speed, in bytes per second (remaining download time in parenthesis)
         dlSpeedStr = tr("%1 /s (%2)").arg(StringUtils::humanReadableFileSize(dlSpeedBps)).arg(strEta);
     } else {
@@ -214,6 +216,10 @@ void Request::onProgress(qint64 bytesReceived, qint64 bytesTotal)
     setDetails(dlProgress + "\n" + dlSpeedStr);
 
     setProgress(bytesReceived, bytesTotal);
+    if (elapsedMs.count() >= 1000 || bytesReceived < m_lastProgressBytes) {
+        m_lastProgressTime = now;
+        m_lastProgressBytes = bytesReceived;
+    }
 }
 
 void Request::downloadError(QNetworkReply::NetworkError error)

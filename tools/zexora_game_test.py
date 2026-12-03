@@ -195,6 +195,24 @@ def pack_import(exe, root, out):
         return dict(case="Modrinth import", scope="native mrpack import with verified mod and existing-save sentinel", ok=False, reason=str(exc))
 
 
+def backup_test(exe, root, out):
+    inst = fixture(root, "1.21.1")
+    source = inst / "minecraft/saves/world/level.dat"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"fixture world")
+    config = inst / "minecraft/config/example.cfg"
+    config.parent.mkdir()
+    config.write_bytes(b"fixture config")
+    with (out / "backup.log").open("wb") as log:
+        proc = subprocess.run([str(exe), "--dir", str(root)], cwd=root, env=env_for(root, "backup", "1.21.1"),
+                              stdout=log, stderr=subprocess.STDOUT, timeout=120)
+    copies = list((root / "instances/.zexora-backups").glob("ci-test-*"))
+    ok = (proc.returncode == 0 and len(copies) == 1
+          and (copies[0] / "minecraft/saves/world/level.dat").read_bytes() == source.read_bytes()
+          and (copies[0] / "minecraft/config/example.cfg").read_bytes() == config.read_bytes())
+    return dict(case="Backup", scope="native snapshot of isolated instance and byte-for-byte save/config comparison", ok=ok)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", type=Path, required=True)
@@ -210,10 +228,12 @@ def main():
         results.append(demo(exe, Path(temp), out))
     with tempfile.TemporaryDirectory(prefix=".zexora-pack-", dir=Path.cwd()) as temp:
         results.append(pack_import(exe, Path(temp), out))
+    with tempfile.TemporaryDirectory(prefix=".zexora-backup-", dir=Path.cwd()) as temp:
+        results.append(backup_test(exe, Path(temp), out))
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
               "limits": "No real account, full-game ownership or modded gameplay tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Zexora 3.0 Alpha 5 — GameTest", "", f"Commit: {report['commit']}", "",
+    lines = ["# Zexora 3.0 Beta 1 — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
     for row in results:
         lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")

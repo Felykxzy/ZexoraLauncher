@@ -40,6 +40,7 @@
 #include <QDebug>
 #include <QKeyEvent>
 #include <limits>
+#include <algorithm>
 
 #include "tasks/Task.h"
 
@@ -263,13 +264,22 @@ void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
     task_bar->setValue(mapped_current);
     task_bar->setStatus(task_progress.status);
     task_bar->setDetails(task_progress.details);
-    task_bar->setVisible(!task_progress.isDone());
+    if (task_progress.isDone()) {
+        taskProgress.remove(task_progress.uid);
+        ui->taskProgressLayout->removeWidget(task_bar);
+        task_bar->deleteLater();
+    }
 }
 
 void ProgressDialog::changeProgress(qint64 current, qint64 total)
 {
-    ui->globalProgressBar->setMaximum(total);
-    ui->globalProgressBar->setValue(current);
+    if (total <= 0) {
+        ui->globalProgressBar->setRange(0, 0);
+        return;
+    }
+    const auto [mapped, maximum] = map_int_zero_max<qint64>(std::clamp(current, qint64(0), total), total, 0);
+    ui->globalProgressBar->setRange(0, maximum);
+    ui->globalProgressBar->setValue(mapped);
 }
 
 void ProgressDialog::keyPressEvent(QKeyEvent* e)

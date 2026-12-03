@@ -26,12 +26,12 @@ def pdf_report(out, results, locale):
     cover = Image.new("RGB", (1400, 1000), "#121821")
     d = ImageDraw.Draw(cover)
     d.text((65, 55), "ZEXORA / AUTOTEST", fill="#ffb020", font=font(48))
-    d.text((65, 135), "3.0.0 Alpha 5 | Проверка интерфейса Qt" if ru else "3.0.0 Alpha 5 | Native Qt smoke test", fill="white", font=font(29))
+    d.text((65, 135), "3.0.0 Beta 1 | Проверка интерфейса Qt" if ru else "3.0.0 Beta 1 | Native Qt smoke test", fill="white", font=font(29))
     d.text((65, 195), "Commit: " + os.getenv("GITHUB_SHA", "local")[:12], fill="#bbc5d4", font=font(22))
     for i, row in enumerate(results):
         d.text((65, 265+i*100), (("Тёмная тема: " if row["theme"] == "dark" else "Светлая тема: ") if ru else row["theme"] + " theme: ") + (("УСПЕХ" if row["ok"] else "ОШИБКА") if ru else ("PASS" if row["ok"] else "FAIL"))
                + " | " + str(len(row["screenshots"])) + f"/{len(EXPECTED)} " + ("скриншотов" if ru else "screenshots"), fill="#66db96" if row["ok"] else "#ff7474", font=font(30))
-    for i, line in enumerate(("Настоящий лаунчер, русская локализация, изолированные данные.", "Скриншоты не макеты. Диалоги закрываются без изменений.", "Авторизация Microsoft и игровой процесс не проверяются здесь.", "Возможны непереведённые строки. Требуется визуальная проверка.") if ru else ("Real launcher executable, English locale, isolated data.", "Screenshots are not mockups. Dialogs are dismissed without changes.", "No Microsoft login, mod installation or Minecraft gameplay tested.", "Visual review remains necessary; glyph checks are not full localization tests.")):
+    for i, line in enumerate(("Настоящий лаунчер, русская локализация, изолированные данные.", "Скриншоты не макеты. Диалоги закрываются без изменений.", "Авторизация Microsoft и игровой процесс не проверяются здесь.", "Возможны непереведённые строки. Требуется визуальная проверка.") if ru else ("Real launcher executable, selected locale, isolated data.", "Screenshots are not mockups. Dialogs are dismissed without changes.", "No Microsoft login, mod installation or Minecraft gameplay tested.", "Visual review remains necessary; glyph checks are not full localization tests.")):
         d.text((65, 530+i*52), line, fill="#c2cbd8", font=font(22))
     pages.append(cover)
     for row in results:
@@ -45,10 +45,10 @@ def pdf_report(out, results, locale):
             draw.text((50, 30), (("ТЁМНАЯ" if row["theme"] == "dark" else "СВЕТЛАЯ") + " / " + dict(zip(EXPECTED, ("Библиотека", "Настройки", "Аккаунты", "О программе", "Создание сборки", "Фон отключён")))[name]) if ru else row["theme"].upper()+" / "+name, fill="#ffb020", font=font(28))
             page.paste(pic, ((1400-pic.width)//2, 100+(840-pic.height)//2))
             pages.append(page)
-    pages[0].save(out / ("Zexora_3.0.0_Alpha5_AutoTest_RU.pdf" if ru else "Zexora_3.0.0_Alpha5_AutoTest.pdf"), save_all=True, append_images=pages[1:], resolution=120)
+    pages[0].save(out / ("Zexora_3.0.0_Beta1_AutoTest_RU.pdf" if ru else "Zexora_3.0.0_Beta1_AutoTest.pdf"), save_all=True, append_images=pages[1:], resolution=120)
 
 
-def russian_catalog():
+def language_catalog(language):
     base = "https://i18n.prismlauncher.org/"
     def get(url, limit):
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ZexoraLauncher-CI"}), timeout=25) as response:
@@ -58,7 +58,7 @@ def russian_catalog():
         return data
     index = get(base + "index_v2.json", 2*1024*1024)
     langs = json.loads(index)["languages"]
-    key = next(k for k in ("ru", "ru_RU") if k in langs)
+    key = next(k for k in (language, language + ("_RU" if language == "ru" else "_UA")) if k in langs)
     item = langs[key]
     url = urllib.parse.urljoin(base, item["file"])
     if not url.startswith(base):
@@ -73,9 +73,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--locale", choices=("en_US", "ru"), default="en_US")
+    parser.add_argument("--locale", choices=("en_US", "ru", "uk"), default="en_US")
     args = parser.parse_args()
-    locale, index, qm = russian_catalog() if args.locale == "ru" else ("en_US", None, None)
+    locale, index, qm = language_catalog(args.locale) if args.locale in ("ru", "uk") else ("en_US", None, None)
     exe, out = args.exe.resolve(), args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     results = []

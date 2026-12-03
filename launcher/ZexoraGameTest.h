@@ -12,6 +12,7 @@
 
 #include "Application.h"
 #include "InstanceList.h"
+#include "ZexoraBackup.h"
 #include "InstanceImportTask.h"
 #include "settings/SettingsObject.h"
 #include "updater/ZexoraReleaseCheck.h"
@@ -28,12 +29,20 @@ inline void scheduleZexoraGameTest(Application& app)
     if (qEnvironmentVariable("CI") != "true" || root.isEmpty() ||
         QDir(root).canonicalPath() != QDir::current().canonicalPath() ||
         !QFileInfo::exists(".zexora-ci-fixture") ||
-        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack"))) {
+        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack") && mode != QStringLiteral("backup"))) {
         qCritical() << "GameTest: refused non-fixture or unknown mode";
         QTimer::singleShot(0, &app, [] { QCoreApplication::exit(2); });
         return;
     }
     QTimer::singleShot(1000, &app, [&app, mode] {
+        if (mode == QStringLiteral("backup")) {
+            const auto source = QDir::current().absoluteFilePath("instances/ci-test");
+            QString path, error;
+            const bool ok = zexoraBackupInstance(source, path, error);
+            qInfo() << "GameTest BACKUP" << ok << path << error;
+            QCoreApplication::exit(ok ? 0 : 1);
+            return;
+        }
         if (mode == QStringLiteral("pack")) {
             const auto a = zexoraReleaseVersion(QStringLiteral("3.0.0-alpha.5"));
             const auto b = zexoraReleaseVersion(QStringLiteral("v3.0.0-alpha.10"));

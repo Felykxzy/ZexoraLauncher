@@ -14,6 +14,7 @@
 #include <optional>
 #include "Application.h"
 #include "BuildConfig.h"
+#include "ZexoraStrings.h"
 
 // Accept only our numeric release and alpha/beta/rc tag format.
 inline std::optional<std::array<int, 5>> zexoraReleaseVersion(const QString& tag)
@@ -49,7 +50,7 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
         const auto document = QJsonDocument::fromJson(reply->readAll());
         if (reply->error() != QNetworkReply::NoError || !document.isArray()) {
             if (interactive)
-                QMessageBox::warning(parent, QObject::tr("Zexora updates"), QObject::tr("Could not check GitHub releases. Try again later."));
+                QMessageBox::warning(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"), zexoraText("Could not check GitHub releases. Try again later.", "Не удалось проверить релизы GitHub. Попробуйте позже.", "Не вдалося перевірити релізи GitHub. Спробуйте пізніше."));
             return;
         }
         const auto current = zexoraReleaseVersion(BuildConfig.printableVersionString());
@@ -70,11 +71,11 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
         }
         if (tag.isEmpty()) {
             if (interactive)
-                QMessageBox::information(parent, QObject::tr("Zexora updates"), QObject::tr("No newer release found."));
+                QMessageBox::information(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"), zexoraText("No newer release found.", "Новых версий нет.", "Нових версій немає."));
             return;
         }
-        if (QMessageBox::question(parent, QObject::tr("Zexora updates"),
-            QObject::tr("Version %1 is available. Open the official Zexora release page? Close the launcher before installing.").arg(tag))
+        if (QMessageBox::question(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"),
+            zexoraText("Version %1 is available. Open the official Zexora release page? Close the launcher before installing.", "Доступна версия %1. Открыть официальную страницу релиза? Перед установкой закройте лаунчер.", "Доступна версія %1. Відкрити офіційну сторінку релізу? Перед встановленням закрийте лаунчер.").arg(tag))
             == QMessageBox::Yes) {
             // Construct the destination from a strictly validated tag; never execute downloaded files.
             QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Felykxzy/ZexoraLauncher/releases/tag/") + tag));

@@ -41,6 +41,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "updater/ZexoraReleaseCheck.h"
+#include "ZexoraStrings.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -356,9 +357,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto* libraryLayout = new QVBoxLayout();
         libraryLayout->setContentsMargins(18, 14, 18, 10);
         libraryLayout->setSpacing(8);
-        auto* libraryTitle = new QLabel(tr("Library"), ui->centralWidget);
+        auto* libraryTitle = new QLabel(zexoraText("Library", "Библиотека", "Бібліотека"), ui->centralWidget);
         libraryTitle->setObjectName(QStringLiteral("zexoraLibraryTitle"));
-        auto* librarySubtitle = new QLabel(tr("Minecraft instances"), ui->centralWidget);
+        auto* librarySubtitle = new QLabel(zexoraText("Minecraft instances", "Сборки Minecraft", "Збірки Minecraft"), ui->centralWidget);
         librarySubtitle->setObjectName(QStringLiteral("zexoraLibrarySubtitle"));
         libraryLayout->addWidget(libraryTitle);
         libraryLayout->addWidget(librarySubtitle);
@@ -492,11 +493,12 @@ void MainWindow::retranslateUi()
     }
 
     ui->retranslateUi(this);
+    ui->actionCAT->setText(zexoraText("&Background", "&Фон", "&Тло"));
     ui->actionCAT->setIcon(QIcon(QStringLiteral(":/backgrounds/zexora-eclipse-icon.svg")));
     if (auto* title = findChild<QLabel*>(QStringLiteral("zexoraLibraryTitle")))
-        title->setText(tr("Library"));
+        title->setText(zexoraText("Library", "Библиотека", "Бібліотека"));
     if (auto* subtitle = findChild<QLabel*>(QStringLiteral("zexoraLibrarySubtitle")))
-        subtitle->setText(tr("Minecraft instances"));
+        subtitle->setText(zexoraText("Minecraft instances", "Сборки Minecraft", "Збірки Minecraft"));
 
     MinecraftAccountPtr defaultAccount = APPLICATION->accounts()->defaultAccount();
     if (defaultAccount) {
