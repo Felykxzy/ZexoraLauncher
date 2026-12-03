@@ -43,6 +43,7 @@
 #include "updater/ZexoraReleaseCheck.h"
 #include "ZexoraStrings.h"
 #include "ZexoraDoctor.h"
+#include "ZexoraBackup.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -239,6 +240,37 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         ui->actionHelpButton->setMenu(new QMenu(this));
         auto* doctorAction = ui->helpMenu->addAction(QStringLiteral("Zexora Doctor"));
         connect(doctorAction, &QAction::triggered, this, [this] { zexoraDoctor(this); });
+        auto* backupMenu = ui->helpMenu->addMenu(zexoraText("Zexora backups", "Резервные копии Zexora", "Резервні копії Zexora"));
+        auto* createBackup = backupMenu->addAction(zexoraText("Back up selected instance", "Копировать выбранную сборку", "Копіювати вибрану збірку"));
+        connect(createBackup, &QAction::triggered, this, [this] {
+            if (!m_selectedInstance || m_selectedInstance->isRunning() || !m_selectedInstance->canEdit()) {
+                QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Select a stopped, editable instance.", "Выберите остановленную доступную сборку.", "Виберіть зупинену доступну збірку."));
+                return;
+            }
+            QString path, error;
+            const auto ok = zexoraBackupInstance(m_selectedInstance->instanceRoot(), path, error);
+            if (ok)
+                QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Backup created:", "Копия создана:", "Копію створено:") + QStringLiteral("\n") + path);
+            else
+                QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Backup failed:", "Ошибка копирования:", "Помилка копіювання:") + QStringLiteral("\n") + error);
+        });
+        auto* restoreBackup = backupMenu->addAction(zexoraText("Restore as new instance", "Восстановить как новую сборку", "Відновити як нову збірку"));
+        connect(restoreBackup, &QAction::triggered, this, [this] {
+            const auto root = APPLICATION->settings()->get("InstanceDir").toString();
+            const auto backupRoot = QDir(root).absoluteFilePath(".zexora-backups");
+            const auto snapshot = QFileDialog::getExistingDirectory(this, zexoraText("Choose backup snapshot", "Выберите резервную копию", "Виберіть резервну копію"), backupRoot);
+            if (snapshot.isEmpty())
+                return;
+            if (QMessageBox::question(this, QStringLiteral("Zexora"), zexoraText("Create a new instance from this backup? Existing instances will not be overwritten.", "Создать новую сборку из копии? Существующие сборки не будут перезаписаны.", "Створити нову збірку з копії? Наявні збірки не буде перезаписано.")) != QMessageBox::Yes)
+                return;
+            QString path, error;
+            if (!zexoraRestoreBackup(root, snapshot, path, error)) {
+                QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Restore failed:", "Ошибка восстановления:", "Помилка відновлення:") + QStringLiteral("\n") + error);
+                return;
+            }
+            refreshInstances();
+            QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Restored as a new instance:", "Восстановлено в новую сборку:", "Відновлено в нову збірку:") + QStringLiteral("\n") + path);
+        });
         ui->actionHelpButton->menu()->addActions(ui->helpMenu->actions());
         // Keep the Zexora release checker accessible in the Help menu.
         helpMenuButton->setPopupMode(QToolButton::InstantPopup);
