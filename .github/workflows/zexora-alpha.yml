@@ -121,6 +121,18 @@ jobs:
           name: Zexora-Alpha5-AutoTest
           path: autotest-report/
           if-no-files-found: warn
+      - name: Native Russian UI AutoTest
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_autotest.py --locale ru --exe alpha-install/bin/zexoralauncher --out autotest-ru-report
+      - name: Upload Russian AutoTest PDF and logs
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-Alpha5-AutoTest-RU
+          path: autotest-ru-report/
+          if-no-files-found: warn
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
