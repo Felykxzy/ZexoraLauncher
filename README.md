@@ -1,10 +1,10 @@
-# Zexora Launcher — 3.0.0 Alpha 4
+# Zexora Launcher — 3.0.0 Alpha 5
 
 Independent experimental Minecraft launcher based on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), derived from MultiMC and PolyMC. **Not endorsed by or affiliated with Prism Launcher.**
 
 This branch is a C++/Qt migration experiment, not a replacement for the existing Zexora 2.x launcher.
 
-## Alpha 4 scope
+## Alpha 5 scope
 
 - Independent name, app ID, executable, configuration and default data directory.
 - Automatic migration from other launchers disabled.
@@ -25,10 +25,14 @@ GPL-3.0-only; see [LICENSE](LICENSE). Original copyright notices, source history
 
 Linux CI runs the built executable in a virtual X11 screen with a separate disposable data directory, opens five actual windows in dark and bright themes and captures the library with Eclipse enabled and disabled, verifies representative Latin/Cyrillic font coverage, the fork logo and the background toggle, and uploads one PDF plus original PNGs and logs. A failed UI check fails the Linux job. The test mode is opt-in at compile time and requires explicit CI fixture settings. Windows/macOS only run the existing unit tests for now. No real accounts, mod downloads, Minecraft gameplay, or translated UI are covered by this smoke test.
 
-## GameTest (Alpha 4)
+## GameTest (Alpha 5)
 
 The CI-only opt-in test exercises actual online metadata resolution and launch-profile assembly for pinned Vanilla, Fabric, Forge, NeoForge and Quilt versions. A separate native run requests the existing official Vanilla demo mode with no account. Success requires a Minecraft Java window owned by the isolated test process group and render-thread log evidence, with a screenshot. Reports and logs are uploaded even after failure. No authentication or entitlement checks are modified. No full game, mod installation, modpacks, or modded gameplay is claimed. The feature is restricted to disposable fixture directories and Linux CI test builds.
 
 ## macOS build cache
 
 Release CI uses ccache for C/C++ compilation on macOS with a separate 2 GB cache for the universal build and compiler-content checking. Subsequent builds may reuse unchanged compiled objects. Intel and Apple Silicon support, LTO, build parallelism, and all test steps remain unchanged. Cache statistics appear in the job summary; the first run is a cold cache and link time is not cached. Running builds are no longer cancelled by newer pushes to the same branch.
+
+## Alpha 5 distribution
+
+CI builds a per-user Windows installer and archive, universal ad-hoc-signed (not notarized) macOS DMG/ZIP, and Linux AppImage/tarball. A v3.0.0-alpha.5 tag triggers the tested prerelease pipeline with SHA256 checksums. Normal develop pushes only build artifacts. The launcher checks its own GitHub release tags and opens the release page only with user confirmation; automatic executable replacement is intentionally disabled until signed update infrastructure exists. Existing Microsoft client ID and CurseForge key overrides are retained; no credentials are bundled and full account integration remains unverified. The native Modrinth test imports an isolated generated mrpack with a real Modrinth file and verifies hash, overrides and an unrelated existing save. Windows installer tests install/reinstall, not all upgrade or uninstall paths. Upstream notices are retained.

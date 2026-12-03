@@ -12,6 +12,10 @@
 
 #include "Application.h"
 #include "InstanceList.h"
+#include "InstanceImportTask.h"
+#include "settings/SettingsObject.h"
+#include "updater/ZexoraReleaseCheck.h"
+#include <QUrl>
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "tasks/Task.h"
@@ -24,12 +28,35 @@ inline void scheduleZexoraGameTest(Application& app)
     if (qEnvironmentVariable("CI") != "true" || root.isEmpty() ||
         QDir(root).canonicalPath() != QDir::current().canonicalPath() ||
         !QFileInfo::exists(".zexora-ci-fixture") ||
-        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo"))) {
+        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack"))) {
         qCritical() << "GameTest: refused non-fixture or unknown mode";
         QTimer::singleShot(0, &app, [] { QCoreApplication::exit(2); });
         return;
     }
     QTimer::singleShot(1000, &app, [&app, mode] {
+        if (mode == QStringLiteral("pack")) {
+            const auto a = zexoraReleaseVersion(QStringLiteral("3.0.0-alpha.5"));
+            const auto b = zexoraReleaseVersion(QStringLiteral("v3.0.0-alpha.10"));
+            const auto c = zexoraReleaseVersion(QStringLiteral("3.0.0"));
+            if (!a || !b || !c || !(*a < *b && *b < *c) || zexoraReleaseVersion(QStringLiteral("../bad"))) {
+                qCritical() << "GameTest: release version ordering failed";
+                QCoreApplication::exit(1);
+                return;
+            }
+            app.settings()->set("DownloadGameFilesDuringInstanceCreation", false);
+            const auto packPath = QDir::current().absoluteFilePath("fixture.mrpack");
+            auto* import = new InstanceImportTask(QUrl::fromLocalFile(packPath), true, app.showMainWindow());
+            import->setName(QStringLiteral("Zexora-CI-Pack"));
+            import->setIcon(QStringLiteral("default"));
+            import->setConfirmUpdate(false);
+            auto* task = app.instances()->wrapInstanceTask(import);
+            QObject::connect(task, &Task::finished, &app, [task] {
+                qInfo() << "GameTest PACK" << task->wasSuccessful() << task->failReason();
+                QCoreApplication::exit(task->wasSuccessful() ? 0 : 1);
+            });
+            task->start();
+            return;
+        }
         auto* instance = app.instances()->getInstanceById(QStringLiteral("ci-test"));
         if (!instance) {
             qCritical() << "GameTest: fixture instance missing";

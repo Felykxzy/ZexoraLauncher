@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Resolve real loader profiles and smoke-test official Vanilla demo on X11."""
 import argparse
+import hashlib
+import urllib.request
+import urllib.parse
+import zipfile
 import json
 import os
 from pathlib import Path
@@ -141,6 +145,56 @@ def demo(exe, root, out):
                 mc=mc, ok=ok, title=title, reason=reason)
 
 
+def pack_import(exe, root, out):
+    fixture(root, "1.21.1")
+    # Real Modrinth-hosted Fabric API file, with published SHA-512; never execute the mod.
+    query = urllib.parse.urlencode({"loaders": json.dumps(["fabric"]), "game_versions": json.dumps(["1.21.1"])})
+    req = urllib.request.Request("https://api.modrinth.com/v2/project/fabric-api/version?"+query,
+                                 headers={"User-Agent": "Felykxzy/ZexoraLauncher-CI"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            versions = json.load(response)
+        version = next(v for v in versions if v["version_type"] == "release")
+        mod = next(x for x in version["files"] if x["primary"])
+        assert urllib.parse.urlsplit(mod["url"]).hostname == "cdn.modrinth.com"
+        modpath = "mods/" + Path(mod["filename"]).name
+        manifest = {"formatVersion": 1, "game": "minecraft", "versionId": "ci-1",
+                    "name": "Zexora CI Pack", "dependencies": {"minecraft": "1.21.1", "fabric-loader": "0.16.14"},
+                    "files": [{"path": modpath, "hashes": mod["hashes"], "downloads": [mod["url"]], "fileSize": mod["size"]}]}
+        with zipfile.ZipFile(root / "fixture.mrpack", "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("modrinth.index.json", json.dumps(manifest))
+            archive.writestr("overrides/config/zexora-ci.txt", "pack override\n")
+        # A pre-existing unrelated instance must survive import byte-for-byte.
+        sentinel = root / "instances/ci-test/minecraft/saves/keep.txt"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_text("preserve me", encoding="utf-8")
+        with (out / "modrinth-import.log").open("wb") as log:
+            proc = subprocess.Popen([str(exe), "--dir", str(root)], cwd=root,
+                                    env=env_for(root, "pack", "1.21.1"), stdout=log,
+                                    stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                code = proc.wait(timeout=240)
+            except subprocess.TimeoutExpired:
+                code = -1
+            finally:
+                stop_group(proc)
+        imported = [p for p in (root / "instances").iterdir()
+                    if p.is_dir() and (p / "mrpack/modrinth.index.json").is_file()]
+        assert code == 0 and len(imported) == 1
+        inst = imported[0]
+        game = inst / "minecraft"
+        if not game.exists():
+            game = inst / ".minecraft"
+        assert (game / "config/zexora-ci.txt").read_text() == "pack override\n"
+        assert hashlib.sha512((game / modpath).read_bytes()).hexdigest() == mod["hashes"]["sha512"]
+        assert sentinel.read_text() == "preserve me"
+        components = json.loads((inst / "mmc-pack.json").read_text())["components"]
+        assert any(c["uid"] == "net.fabricmc.fabric-loader" and c["version"] == "0.16.14" for c in components)
+        return dict(case="Modrinth import", scope="native mrpack import, real mod download and SHA-512, overrides and existing save preserved", ok=True, file=modpath)
+    except Exception as exc:
+        return dict(case="Modrinth import", scope="native mrpack import with verified mod and existing-save sentinel", ok=False, reason=str(exc))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", type=Path, required=True)
@@ -154,10 +208,12 @@ def main():
             results.append(resolve(exe, Path(temp), out, name, mc, loader, version))
     with tempfile.TemporaryDirectory(prefix=".zexora-demo-", dir=Path.cwd()) as temp:
         results.append(demo(exe, Path(temp), out))
+    with tempfile.TemporaryDirectory(prefix=".zexora-pack-", dir=Path.cwd()) as temp:
+        results.append(pack_import(exe, Path(temp), out))
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
-              "limits": "No real account, full game ownership, world gameplay, mod installation or modpack installation tested. Loader profile resolution is not a modded game launch."}
+              "limits": "No real account, full-game ownership or modded gameplay tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Zexora 3.0 Alpha 4 — GameTest", "", f"Commit: {report['commit']}", "",
+    lines = ["# Zexora 3.0 Alpha 5 — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
     for row in results:
         lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")

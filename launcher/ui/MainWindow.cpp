@@ -40,6 +40,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "updater/ZexoraReleaseCheck.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -235,7 +236,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         helpMenuButton = dynamic_cast<QToolButton*>(ui->mainToolBar->widgetForAction(ui->actionHelpButton));
         ui->actionHelpButton->setMenu(new QMenu(this));
         ui->actionHelpButton->menu()->addActions(ui->helpMenu->actions());
-        ui->actionHelpButton->menu()->removeAction(ui->actionCheckUpdate);
+        // Keep the Zexora release checker accessible in the Help menu.
         helpMenuButton->setPopupMode(QToolButton::InstantPopup);
 
         auto accountMenuButton = dynamic_cast<QToolButton*>(ui->mainToolBar->widgetForAction(ui->actionAccountsButton));
@@ -255,7 +256,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         ui->actionDISCORD->setVisible(!BuildConfig.DISCORD_URL.isEmpty());
         ui->actionREDDIT->setVisible(!BuildConfig.SUBREDDIT_URL.isEmpty());
 
-        ui->actionCheckUpdate->setVisible(APPLICATION->updaterEnabled());
+        ui->actionCheckUpdate->setVisible(true);
 
 #ifndef Q_OS_MACOS
         ui->actionAddToPATH->setVisible(false);
@@ -446,7 +447,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         bool updatesAllowed = APPLICATION->updatesAreAllowed();
         updatesAllowedChanged(updatesAllowed);
 
-        connect(ui->actionCheckUpdate, &QAction::triggered, this, &MainWindow::checkForUpdates);
 
         // set up the updater object.
         auto updater = APPLICATION->updater();
@@ -455,6 +455,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             connect(updater, &ExternalUpdater::canCheckForUpdatesChanged, this, &MainWindow::updatesAllowedChanged);
         }
     }
+
+    connect(ui->actionCheckUpdate, &QAction::triggered, this, &MainWindow::checkForUpdates);
+    if (qEnvironmentVariable("CI") != QStringLiteral("true") && !APPLICATION->updaterEnabled())
+        QTimer::singleShot(12000, this, [this] { zexoraCheckRelease(this, false); });
 
     connect(ui->actionUndoTrashInstance, &QAction::triggered, this, &MainWindow::undoTrashInstance);
 
@@ -1439,7 +1443,7 @@ void MainWindow::checkForUpdates()
     if (APPLICATION->updaterEnabled()) {
         APPLICATION->triggerUpdateCheck();
     } else {
-        qWarning() << "Updater not set up. Cannot check for updates.";
+        zexoraCheckRelease(this, true);
     }
 }
 

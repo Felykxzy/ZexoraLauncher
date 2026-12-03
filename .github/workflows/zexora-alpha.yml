@@ -2,6 +2,7 @@ name: Zexora Alpha — build and test
 on:
   push:
     branches: [develop]
+    tags: ['v3.0.0-alpha.5']
   workflow_dispatch:
 permissions:
   contents: read
@@ -109,13 +110,13 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha4-AutoTest
+          name: Zexora-Alpha5-AutoTest
           path: autotest-report/
           if-no-files-found: warn
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.0.0-alpha.4-${{ matrix.artifact }}
+          name: Zexora-3.0.0-alpha.5-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -130,17 +131,95 @@ jobs:
         run: sudo apt-get install -y scrot xdotool x11-xserver-utils libgl1-mesa-dri libgl1 libopenal1
       - name: Real metadata and official demo GameTest
         if: runner.os == 'Linux'
-        timeout-minutes: 26
+        timeout-minutes: 32
         run: |
           xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_game_test.py --exe alpha-install/bin/zexoralauncher --out gametest-report
       - name: Upload GameTest evidence
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha4-GameTest
+          name: Zexora-Alpha5-GameTest
           path: gametest-report/
           if-no-files-found: warn
       - name: Summarize GameTest
         if: always() && runner.os == 'Linux'
         run: |
           if [ -f gametest-report/report.md ]; then cat gametest-report/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Package Windows installer and archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          python tools/zexora_package_windows.py --tree alpha-install --out packages
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = (Resolve-Path packages/*-Setup.exe).Path
+          $dest = Join-Path $env:RUNNER_TEMP 'zexora-installer-test'
+          $save = Join-Path $env:APPDATA 'ZexoraLauncher\instances\ci-preserve\minecraft\saves\sentinel.txt'
+          New-Item -ItemType Directory -Path (Split-Path $save) -Force | Out-Null
+          Set-Content $save 'keep'
+          for ($i=0; $i -lt 2; $i++) {
+            $proc = Start-Process $installer -ArgumentList "/S /D=$dest" -Wait -PassThru
+            if ($proc.ExitCode -ne 0 -or -not (Test-Path "$dest\zexoralauncher.exe") -or (Get-Content $save) -ne 'keep') { throw 'Install/reinstall preservation failed' }
+          }
+      - name: Package macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p packages dmg-root
+          app="alpha-install/ZexoraLauncher.app"
+          lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/zexoralauncher"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto "$app" "dmg-root/Zexora Launcher.app"
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-alpha.5-macOS.dmg
+          hdiutil verify packages/ZexoraLauncher-3.0.0-alpha.5-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-alpha.5-macOS.zip
+      - name: Package Linux AppImage
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p packages
+          cp -a alpha-install install-appdir
+          UBUNTU_LIB_PATH="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          sharun lib4bin --hard-links --with-hooks --dst-dir install-appdir install-appdir/bin/* "$QT_PLUGIN_PATH"/*/*.so "$UBUNTU_LIB_PATH/libssl.so.3"
+          find install-appdir -name '*gamemode*' -exec rm -f {} +
+          echo "ZEXORALAUNCHER_DISABLE_GLVULKAN=1" >> install-appdir/.env
+          ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
+          ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
+          mv install-appdir/sharun install-appdir/AppRun
+          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-alpha.5-Linux-x86_64.AppImage
+          chmod +x packages/*.AppImage
+          tar -czf packages/ZexoraLauncher-3.0.0-alpha.5-Linux-x86_64.tar.gz -C install-appdir .
+      - name: Upload distribution packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-Alpha5-packages-${{ matrix.artifact }}
+          path: packages/
+          if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v3.0.0-alpha.5')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Zexora-Alpha5-packages-*
+          merge-multiple: true
+          path: release
+      - name: Publish tested prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          test "$TAG" = v3.0.0-alpha.5
+          test -f ZexoraLauncher-3.0.0-alpha.5-Windows-x64-Setup.exe
+          test -f ZexoraLauncher-3.0.0-alpha.5-macOS.dmg
+          test -f ZexoraLauncher-3.0.0-alpha.5-Linux-x86_64.AppImage
+          sha256sum ZexoraLauncher-* > SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Zexora 3.0.0 Alpha 5" --notes "Experimental unsigned packages. Automatic update check opens the official release page; no unattended installation. Microsoft and CurseForge require approved credentials. See source for test scope." ZexoraLauncher-* SHA256SUMS.txt
