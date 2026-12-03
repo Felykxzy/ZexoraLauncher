@@ -83,10 +83,9 @@ AccountListPage::AccountListPage(QWidget* parent) : QMainWindow(parent), ui(new 
 
     updateButtonStates();
 
-    // Xbox authentication won't work without a client identifier, so disable the button if it is missing
+    // Keep the button visible and explain missing OAuth configuration rather than silently hiding it.
     if (~APPLICATION->capabilities() & Application::SupportsMSA) {
-        ui->actionAddMicrosoft->setVisible(false);
-        ui->actionAddMicrosoft->setToolTip(tr("No Microsoft Authentication client ID was set."));
+        ui->actionAddMicrosoft->setToolTip(tr("No Microsoft Authentication client ID was set. Configure your approved application in Settings > APIs."));
     }
 }
 
@@ -129,6 +128,11 @@ void AccountListPage::listChanged()
 
 void AccountListPage::on_actionAddMicrosoft_triggered()
 {
+    if (APPLICATION->getMSAClientID().isEmpty()) {
+        QMessageBox::information(this, tr("Microsoft authentication"),
+            tr("This build has no Microsoft Authentication client ID. Configure an approved application in Settings > APIs, then restart Zexora."));
+        return;
+    }
     auto account = MSALoginDialog::newAccount(this);
     if (account) {
         m_accounts->addAccount(account);

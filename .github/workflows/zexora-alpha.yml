@@ -74,13 +74,15 @@ jobs:
           ccache --zero-stats
           echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
       - name: Configure
+        env:
+          ZEXORA_MSA_CLIENT_ID: ${{ vars.ZEXORA_MSA_CLIENT_ID }}
         run: |
           compiler_cache=()
           if [ "$RUNNER_OS" = "macOS" ]; then
             cache_exe="$(command -v ccache)"
             compiler_cache=(-D "CMAKE_C_COMPILER_LAUNCHER=$cache_exe" -D "CMAKE_CXX_COMPILER_LAUNCHER=$cache_exe")
           fi
-          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-alpha -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D Launcher_MSA_CLIENT_ID= -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-alpha -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
       - name: Compile
         run: cmake --build --preset default --config Release --parallel 2
       - name: Show macOS cache statistics
