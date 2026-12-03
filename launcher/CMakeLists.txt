@@ -1364,6 +1364,13 @@ if(DEFINED Launcher_APP_BINARY_DEFS)
     target_compile_definitions(Launcher_logic PRIVATE ${Launcher_APP_BINARY_DEFS})
 endif()
 
+qt_add_resources(${Launcher_Name} "zexora_tools"
+    PREFIX "/zexora-tools"
+    BASE "${CMAKE_SOURCE_DIR}/tools"
+    FILES "${CMAKE_SOURCE_DIR}/tools/zexora_builder.py"
+          "${CMAKE_SOURCE_DIR}/tools/zexora_migrate.py"
+)
+
 install(TARGETS ${Launcher_Name}
     RUNTIME_DEPENDENCY_SET LAUNCHER_DEPENDENCY_SET
     BUNDLE DESTINATION "." COMPONENT Runtime
