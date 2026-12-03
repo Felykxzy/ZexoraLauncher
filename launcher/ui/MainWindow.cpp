@@ -45,6 +45,7 @@
 #include "ZexoraDoctor.h"
 #include "ZexoraBackup.h"
 #include "ZexoraTools.h"
+#include "ZexoraHorizon.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -289,6 +290,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             const auto pack = zexoraMigrateLegacy(this, temp.filePath(QStringLiteral("legacy.zip")));
             if (!pack.isEmpty())
                 addInstance(pack, {});
+        });
+        auto* horizonAction = ui->helpMenu->addAction(zexoraText("Horizon (Experimental)", "Horizon (Эксперимент)", "Horizon (Експеримент)"));
+        connect(horizonAction, &QAction::triggered, this, [this] {
+            zexoraHorizonOpen(this, APPLICATION->settings()->get("InstanceDir").toString());
         });
         ui->actionHelpButton->menu()->addActions(ui->helpMenu->actions());
         // Keep the Zexora release checker accessible in the Help menu.
