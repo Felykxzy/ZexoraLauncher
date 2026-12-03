@@ -95,8 +95,22 @@ inline QString zexoraBuildPack(QWidget* parent, const QString& output)
     const auto lv = QInputDialog::getText(parent, title, zexoraText("Exact loader version", "Точная версия загрузчика", "Точна версія завантажувача"),
         QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok || lv.isEmpty()) return {};
+    QString suggested;
+    if (!qEnvironmentVariableIsEmpty("ZEXORA_SHARED_AI_URL") &&
+        QMessageBox::question(parent, title, zexoraText(
+            "Use configured shared AI? Your description will be sent to that service. Do not include personal information.",
+            "Использовать настроенный ИИ? Описание будет отправлено сервису. Не указывайте личные данные.",
+            "Використати налаштований ШІ? Опис буде надіслано сервісу. Не вказуйте особистих даних.")) == QMessageBox::Yes) {
+        const auto wish = QInputDialog::getMultiLineText(parent, title,
+            zexoraText("Describe your modpack", "Опишите сборку", "Опишіть збірку"), QString(), &ok);
+        if (!ok) return {};
+        if (!wish.trimmed().isEmpty())
+            zexoraRunTool(parent, QStringLiteral("zexora_builder.py"),
+                {QStringLiteral("--ai-plan"), QStringLiteral("--mc"), mc, QStringLiteral("--loader"), loader},
+                wish.toUtf8(), suggested);
+    }
     const auto projects = QInputDialog::getMultiLineText(parent, title,
-        zexoraText("Modrinth project slugs (space separated)", "Идентификаторы модов Modrinth через пробел", "Ідентифікатори модів Modrinth через пробіл"), QString(), &ok);
+        zexoraText("Modrinth project slugs (space separated)", "Идентификаторы модов Modrinth через пробел", "Ідентифікатори модів Modrinth через пробіл"), suggested, &ok);
     if (!ok || projects.trimmed().isEmpty()) return {};
     const auto mods = projects.split(QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts);
     const QRegularExpression token(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.+\\-]{0,127}$"));

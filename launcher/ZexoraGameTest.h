@@ -38,7 +38,13 @@ inline void scheduleZexoraGameTest(Application& app)
         if (mode == QStringLiteral("backup")) {
             const auto source = QDir::current().absoluteFilePath("instances/ci-test");
             QString path, error;
-            const bool ok = zexoraBackupInstance(source, path, error);
+            bool ok = zexoraBackupInstance(source, path, error);
+            QString restored;
+            if (ok)
+                ok = zexoraRestoreBackup(QDir::current().absoluteFilePath("instances"), path, restored, error);
+            if (ok)
+                qInfo() << "GameTest RESTORE" << restored;
+
             qInfo() << "GameTest BACKUP" << ok << path << error;
             QCoreApplication::exit(ok ? 0 : 1);
             return;

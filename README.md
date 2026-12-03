@@ -50,3 +50,5 @@ The Help > Zexora backups menu creates a snapshot of the selected stopped instan
 
 ### RC1 tools integration
 Help > Zexora Builder and Import Zexora 2.x open native dialogs backed by bundled Python scripts (Python 3 required). Existing import handles the generated archive. No Hub is planned for RC1. Shared AI remains disabled pending service validation. This is not release-ready until the new native paths have been tested. Automatic executable replacement remains disabled pending signed update infrastructure.
+
+Optional AI suggestions use the existing Zexora /v1/mods protocol only when ZEXORA_SHARED_AI_URL is configured and the user consents to sending a description. The default remains disabled; model suggestions must match a real Modrinth title or slug and be reviewed before resolution. CI exercises catalog filtering with fixtures, not live inference. Native backup tests also restore a separate instance and compare original and copied files. No shared service is enabled by this commit.

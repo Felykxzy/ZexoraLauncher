@@ -219,7 +219,14 @@ def backup_test(exe, root, out):
     ok = (proc.returncode == 0 and len(copies) == 1
           and (copies[0] / "minecraft/saves/world/level.dat").read_bytes() == source.read_bytes()
           and (copies[0] / "minecraft/config/example.cfg").read_bytes() == config.read_bytes())
-    return dict(case="Backup", scope="native snapshot of isolated instance and byte-for-byte save/config comparison", ok=ok)
+    restored = list((root / "instances").glob("restored-*"))
+    ok = (ok and len(restored) == 1
+          and (restored[0] / "minecraft/saves/world/level.dat").read_bytes() == source.read_bytes()
+          and (restored[0] / "minecraft/config/example.cfg").read_bytes() == config.read_bytes())
+    if ok:
+        (restored[0] / "minecraft/saves/world/level.dat").write_bytes(b"modified copy")
+        ok = source.read_bytes() == b"fixture world" and (copies[0] / "minecraft/saves/world/level.dat").read_bytes() == b"fixture world"
+    return dict(case="Backup and restore", scope="native snapshot and recovery into a separate instance, byte-for-byte world/config checks and original preservation", ok=ok)
 
 
 def main():
