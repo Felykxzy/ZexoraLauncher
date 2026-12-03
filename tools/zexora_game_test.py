@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Resolve real loader profiles and smoke-test official Vanilla demo on X11."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import tempfile
+import time
+import shutil
+
+from PIL import Image
+
+# Pinned historical releases, not floating latest versions.
+CASES = (
+    ("Vanilla", "1.21.1", "", ""),
+    ("Fabric", "1.21.1", "net.fabricmc.fabric-loader", "0.16.14"),
+    ("Forge", "1.20.1", "net.minecraftforge", "47.3.0"),
+    ("NeoForge", "1.21.1", "net.neoforged", "21.1.172"),
+    ("Quilt", "1.20.1", "org.quiltmc.quilt-loader", "0.26.3"),
+)
+
+
+def fixture(root, mc, loader="", version=""):
+    (root / ".zexora-ci-fixture").touch()
+    java = Path(os.environ["JAVA_HOME"]) / "bin" / "java"
+    (root / "zexoralauncher.cfg").write_text(
+        "[General]\nConfigVersion=1.3\nLanguage=en_US\nApplicationTheme=dark\nIconTheme=flat_white\n"
+        "IgnoreJavaWizard=true\nUserAskedAboutAutomaticJavaDownload=true\n"
+        "AutomaticJavaDownload=false\nAutomaticJavaSwitch=false\nPastebinURL=\n"
+        f"JavaPath={java}\nMinMemAlloc=512\nMaxMemAlloc=2048\nShowConsole=false\n"
+        "ShowConsoleOnError=true\nCloseAfterLaunch=false\nQuitAfterGameStop=false\n",
+        encoding="utf-8")
+    inst = root / "instances" / "ci-test"
+    inst.mkdir(parents=True)
+    (inst / "instance.cfg").write_text("[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=Zexora CI\niconKey=default\n",
+                                      encoding="utf-8")
+    components = [{"uid": "net.minecraft", "version": mc, "important": True}]
+    if loader:
+        components.append({"uid": loader, "version": version})
+    (inst / "mmc-pack.json").write_text(json.dumps({"formatVersion": 1, "components": components}), encoding="utf-8")
+    return inst
+
+
+def env_for(root, mode, mc, loader="", version=""):
+    return dict(os.environ, CI="true", ZEXORA_UI_AUTOTEST=str(root.resolve()),
+                ZEXORA_GAME_TEST=mode, ZEXORA_TEST_MC=mc, ZEXORA_TEST_LOADER=loader,
+                ZEXORA_TEST_LOADER_VERSION=version, QT_QPA_PLATFORM="xcb",
+                LIBGL_ALWAYS_SOFTWARE="1")
+
+
+def stop_group(proc):
+    # Terminate only the isolated test process group, including its Java child.
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=12)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait(timeout=15)
+
+
+def resolve(exe, root, out, name, mc, loader, version):
+    fixture(root, mc, loader, version)
+    path = out / (name + "-profile.log")
+    with path.open("wb") as log:
+        proc = subprocess.Popen([str(exe), "--dir", str(root)], cwd=root,
+                                env=env_for(root, "resolve", mc, loader, version),
+                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = proc.wait(timeout=185)
+        except subprocess.TimeoutExpired:
+            code = -1
+        finally:
+            stop_group(proc)
+    ok = code == 0 and "GameTest PROFILE PASS" in path.read_text(errors="replace")
+    return dict(case=name, scope="online metadata resolution and launch profile", mc=mc,
+                loader=loader, version=version, ok=ok, exit_code=code)
+
+
+def game_window(proc, mc):
+    result = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Minecraft"],
+                            capture_output=True, text=True, timeout=5)
+    for win in result.stdout.splitlines():
+        try:
+            pid = int(subprocess.check_output(["xdotool", "getwindowpid", win], text=True, timeout=3))
+            title = subprocess.check_output(["xdotool", "getwindowname", win], text=True, timeout=3).strip()
+            command = Path(f"/proc/{pid}/cmdline").read_bytes()
+            if os.getpgid(pid) == proc.pid and b"java" in command and re.search(r"^Minecraft.*"+re.escape(mc), title):
+                return win, title
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+    return None
+
+
+def demo(exe, root, out):
+    mc = "1.21.1"
+    inst = fixture(root, mc)
+    screenshot = out / "vanilla-demo.png"
+    reason, title = "No verified Minecraft window before deadline", ""
+    ok = False
+    with (out / "vanilla-demo-launcher.log").open("wb") as log:
+        proc = subprocess.Popen([str(exe), "--dir", str(root)], cwd=root,
+                                env=env_for(root, "demo", mc),
+                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            deadline = time.monotonic() + 480
+            while time.monotonic() < deadline and proc.poll() is None:
+                window = game_window(proc, mc)
+                logs = list(inst.glob("*/logs/latest.log"))
+                evidence = any("Render thread" in p.read_text(errors="replace") for p in logs)
+                if window and evidence:
+                    time.sleep(8)
+                    second = game_window(proc, mc)
+                    if second and second[0] == window[0]:
+                        subprocess.run(["scrot", "-o", str(screenshot)], check=True, timeout=15)
+                        with Image.open(screenshot) as im:
+                            im.verify()
+                        title = second[1]
+                        reason = "Verified Java window and render-thread log"
+                        ok = True
+                        break
+                time.sleep(3)
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            reason = str(exc)
+        finally:
+            stop_group(proc)
+    for path in inst.glob("*/logs/latest.log"):
+        shutil.copy2(path, out / "vanilla-demo-game.log")
+        break
+    return dict(case="Vanilla demo", scope="official demo startup and visible Java game window",
+                mc=mc, ok=ok, title=title, reason=reason)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--exe", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    exe, out = args.exe.resolve(), args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    results = []
+    for name, mc, loader, version in CASES:
+        with tempfile.TemporaryDirectory(prefix=".zexora-game-", dir=Path.cwd()) as temp:
+            results.append(resolve(exe, Path(temp), out, name, mc, loader, version))
+    with tempfile.TemporaryDirectory(prefix=".zexora-demo-", dir=Path.cwd()) as temp:
+        results.append(demo(exe, Path(temp), out))
+    report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
+              "limits": "No real account, full game ownership, world gameplay, mod installation or modpack installation tested. Loader profile resolution is not a modded game launch."}
+    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    lines = ["# Zexora 3.0 Alpha 4 — GameTest", "", f"Commit: {report['commit']}", "",
+             "| Case | Scope | Result |", "|---|---|---|"]
+    for row in results:
+        lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")
+    lines += ["", report["limits"]]
+    (out / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
+    print("\n".join(lines))
+    return 0 if all(row["ok"] for row in results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,10 +1,10 @@
-# Zexora Launcher — 3.0.0 Alpha 3
+# Zexora Launcher — 3.0.0 Alpha 4
 
 Independent experimental Minecraft launcher based on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), derived from MultiMC and PolyMC. **Not endorsed by or affiliated with Prism Launcher.**
 
 This branch is a C++/Qt migration experiment, not a replacement for the existing Zexora 2.x launcher.
 
-## Alpha 3 scope
+## Alpha 4 scope
 
 - Independent name, app ID, executable, configuration and default data directory.
 - Automatic migration from other launchers disabled.
@@ -24,3 +24,7 @@ GPL-3.0-only; see [LICENSE](LICENSE). Original copyright notices, source history
 ## Native UI AutoTest
 
 Linux CI runs the built executable in a virtual X11 screen with a separate disposable data directory, opens five actual windows in dark and bright themes and captures the library with Eclipse enabled and disabled, verifies representative Latin/Cyrillic font coverage, the fork logo and the background toggle, and uploads one PDF plus original PNGs and logs. A failed UI check fails the Linux job. The test mode is opt-in at compile time and requires explicit CI fixture settings. Windows/macOS only run the existing unit tests for now. No real accounts, mod downloads, Minecraft gameplay, or translated UI are covered by this smoke test.
+
+## GameTest (Alpha 4)
+
+The CI-only opt-in test exercises actual online metadata resolution and launch-profile assembly for pinned Vanilla, Fabric, Forge, NeoForge and Quilt versions. A separate native run requests the existing official Vanilla demo mode with no account. Success requires a Minecraft Java window owned by the isolated test process group and render-thread log evidence, with a screenshot. Reports and logs are uploaded even after failure. No authentication or entitlement checks are modified. No full game, mod installation, modpacks, or modded gameplay is claimed. The feature is restricted to disposable fixture directories and Linux CI test builds.

@@ -77,12 +77,38 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha3-AutoTest
+          name: Zexora-Alpha4-AutoTest
           path: autotest-report/
           if-no-files-found: warn
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.0.0-alpha.3-${{ matrix.artifact }}
+          name: Zexora-3.0.0-alpha.4-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
+
+      - name: Set up Java 21 for Minecraft demo
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Install GameTest tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y scrot xdotool x11-xserver-utils libgl1-mesa-dri libgl1 libopenal1
+      - name: Real metadata and official demo GameTest
+        if: runner.os == 'Linux'
+        timeout-minutes: 26
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_game_test.py --exe alpha-install/bin/zexoralauncher --out gametest-report
+      - name: Upload GameTest evidence
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-Alpha4-GameTest
+          path: gametest-report/
+          if-no-files-found: warn
+      - name: Summarize GameTest
+        if: always() && runner.os == 'Linux'
+        run: |
+          if [ -f gametest-report/report.md ]; then cat gametest-report/report.md >> "$GITHUB_STEP_SUMMARY"; fi

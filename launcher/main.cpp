@@ -40,6 +40,7 @@
 
 #ifdef ZEXORA_UI_AUTOTEST
 #include "ZexoraAutoTest.h"
+#include "ZexoraGameTest.h"
 #endif
 
 #if defined Q_OS_WIN32
@@ -77,7 +78,10 @@ int main(int argc, char* argv[])
 
             Q_INIT_RESOURCE(shaders);
 #ifdef ZEXORA_UI_AUTOTEST
-            scheduleZexoraAutoTest(app);
+            if (qEnvironmentVariableIsSet("ZEXORA_GAME_TEST"))
+                scheduleZexoraGameTest(app);
+            else
+                scheduleZexoraAutoTest(app);
 #endif
             return app.exec();
         }

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <QApplication>
+#include <QAbstractButton>
+#include <QDir>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QTimer>
+#include <QDebug>
+
+#include "Application.h"
+#include "InstanceList.h"
+#include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
+#include "tasks/Task.h"
+#include "ui/dialogs/ChooseOfflineNameDialog.h"
+
+inline void scheduleZexoraGameTest(Application& app)
+{
+    const auto root = qEnvironmentVariable("ZEXORA_UI_AUTOTEST");
+    const auto mode = qEnvironmentVariable("ZEXORA_GAME_TEST");
+    if (qEnvironmentVariable("CI") != "true" || root.isEmpty() ||
+        QDir(root).canonicalPath() != QDir::current().canonicalPath() ||
+        !QFileInfo::exists(".zexora-ci-fixture") ||
+        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo"))) {
+        qCritical() << "GameTest: refused non-fixture or unknown mode";
+        QTimer::singleShot(0, &app, [] { QCoreApplication::exit(2); });
+        return;
+    }
+    QTimer::singleShot(1000, &app, [&app, mode] {
+        auto* instance = app.instances()->getInstanceById(QStringLiteral("ci-test"));
+        if (!instance) {
+            qCritical() << "GameTest: fixture instance missing";
+            QCoreApplication::exit(1);
+            return;
+        }
+        if (mode == QStringLiteral("resolve")) {
+            auto* pack = instance->getPackProfile();
+            if (auto result = pack->reload(Net::Mode::Online); !result) {
+                qCritical() << "GameTest: metadata reload failed" << result.error();
+                QCoreApplication::exit(1);
+                return;
+            }
+            auto task = pack->getCurrentTask();
+            if (task && !task->isFinished()) {
+                QEventLoop loop;
+                QTimer deadline;
+                deadline.setSingleShot(true);
+                QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+                QObject::connect(task.get(), &Task::finished, &loop, &QEventLoop::quit);
+                deadline.start(150000);
+                loop.exec();
+            }
+            if (task && (!task->isFinished() || !task->wasSuccessful())) {
+                qCritical() << "GameTest: component resolution failed" << task->failReason();
+                QCoreApplication::exit(1);
+                return;
+            }
+            const auto expectedMC = qEnvironmentVariable("ZEXORA_TEST_MC");
+            const auto loader = qEnvironmentVariable("ZEXORA_TEST_LOADER");
+            const auto loaderVersion = qEnvironmentVariable("ZEXORA_TEST_LOADER_VERSION");
+            const auto profile = pack->getProfile();
+            if (!profile || profile->getMainClass().isEmpty() ||
+                profile->getMinecraftVersion() != expectedMC ||
+                pack->getComponentVersion("net.minecraft") != expectedMC ||
+                (!loader.isEmpty() && pack->getComponentVersion(loader) != loaderVersion)) {
+                qCritical() << "GameTest: unexpected resolved profile";
+                QCoreApplication::exit(1);
+                return;
+            }
+            qInfo() << "GameTest PROFILE PASS" << expectedMC << loader << loaderVersion << profile->getMainClass();
+            QCoreApplication::exit(0);
+            return;
+        }
+        // Use the existing, official demo mode. Do not create accounts, forge
+        // entitlement, alter launch restrictions, or bypass authentication.
+        auto* timer = new QTimer(&app);
+        QObject::connect(timer, &QTimer::timeout, &app, [] {
+            if (auto* dialog = qobject_cast<ChooseOfflineNameDialog*>(QApplication::activeModalWidget())) {
+                dialog->setUsername(QStringLiteral("ZexoraCI"));
+                dialog->accept();
+            } else if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                if (box->windowTitle() == QStringLiteral("No Accounts") && box->button(QMessageBox::No))
+                    box->button(QMessageBox::No)->click();
+            }
+        });
+        timer->start(250);
+        if (!app.launch(instance, LaunchMode::Demo)) {
+            qCritical() << "GameTest: demo launch request rejected";
+            QCoreApplication::exit(1);
+        }
+    });
+}
