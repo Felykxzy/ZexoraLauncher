@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <QAction>
+#include <QApplication>
+#include <QDialog>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFontMetrics>
+#include <QIcon>
+#include <QPixmap>
+#include <QTimer>
+#include <QWidget>
+#include <QDebug>
+
+#include "Application.h"
+#include "ui/MainWindow.h"
+
+inline bool zexoraCapture(QWidget* widget, const QString& name)
+{
+    if (!widget || !widget->isVisible() || widget->width() < 200 || widget->height() < 150) {
+        qWarning() << "AutoTest: invalid or invisible widget" << name;
+        return false;
+    }
+    widget->repaint();
+    const auto pixmap = widget->grab();
+    if (pixmap.isNull() || !pixmap.save("autotest-shots/" + name + ".png")) {
+        qWarning() << "AutoTest: screenshot failed" << name;
+        return false;
+    }
+    qInfo() << "AutoTest: captured" << name << widget->metaObject()->className() << widget->size();
+    return true;
+}
+
+inline bool zexoraTestDialog(MainWindow* window, const char* actionName, const char* expected, const QString& file)
+{
+    auto* action = window->findChild<QAction*>(QString::fromLatin1(actionName));
+    if (!action || !action->isEnabled()) {
+        qWarning() << "AutoTest: action unavailable" << actionName;
+        return false;
+    }
+    bool captured = false;
+    QTimer timer;
+    timer.setSingleShot(true);
+    QObject::connect(&timer, &QTimer::timeout, window, [&] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog || !dialog->inherits(expected)) {
+            qWarning() << "AutoTest: unexpected modal for" << actionName
+                       << (dialog ? dialog->metaObject()->className() : "none");
+        } else {
+            captured = zexoraCapture(dialog, file);
+        }
+        // All test actions run against disposable data; never accept a dialog.
+        if (dialog)
+            dialog->reject();
+    });
+    timer.start(1800);
+    action->trigger();
+    timer.stop();
+    return captured;
+}
+
+inline void scheduleZexoraAutoTest(Application& app)
+{
+    // Test builds are opt-in. Never operate on real launcher data.
+    if (qEnvironmentVariable("CI") != "true" || !qEnvironmentVariableIsSet("ZEXORA_UI_AUTOTEST"))
+        return;
+    const QString requested = qEnvironmentVariable("ZEXORA_UI_AUTOTEST");
+    if (requested.isEmpty() || QDir(requested).canonicalPath() != QDir::current().canonicalPath() ||
+        !QFileInfo::exists(".zexora-ci-fixture")) {
+        qCritical() << "AutoTest: refused non-fixture directory";
+        QTimer::singleShot(0, &app, [] { QCoreApplication::exit(2); });
+        return;
+    }
+    QTimer::singleShot(1200, &app, [&app] {
+        bool ok = QDir().mkpath("autotest-shots");
+        auto* window = app.showMainWindow();
+        if (!window) {
+            QCoreApplication::exit(2);
+            return;
+        }
+        window->resize(1200, 760);
+        window->show();
+        QTimer::singleShot(1000, &app, [window, ok]() mutable {
+            QFontMetrics metrics(window->font());
+            // Check representative Latin and Cyrillic glyphs, including Ukrainian.
+            const QString sample = QString::fromUtf8("Zexora 123 ABC abc АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ єіїґ ЄІЇҐ");
+            for (QChar c : sample) {
+                if (!c.isSpace() && !metrics.inFont(c)) {
+                    qWarning() << "AutoTest: missing font glyph" << c;
+                    ok = false;
+                }
+            }
+            if (QIcon(":/io.github.felykxzy.ZexoraLauncher.svg").isNull()) {
+                qWarning() << "AutoTest: launcher logo unavailable";
+                ok = false;
+            }
+            ok = zexoraCapture(window, "01-library") && ok;
+            ok = zexoraTestDialog(window, "actionSettings", "PageDialog", "02-settings") && ok;
+            ok = zexoraTestDialog(window, "actionManageAccounts", "PageDialog", "03-accounts") && ok;
+            ok = zexoraTestDialog(window, "actionAbout", "AboutDialog", "04-about") && ok;
+            ok = zexoraTestDialog(window, "actionAddInstance", "NewInstanceDialog", "05-create-instance") && ok;
+            qInfo() << "AutoTest result:" << (ok ? "PASS" : "FAIL");
+            QCoreApplication::exit(ok ? 0 : 1);
+        });
+    });
+}

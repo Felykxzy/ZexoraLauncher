@@ -18,3 +18,7 @@ This branch is a C++/Qt migration experiment, not a replacement for the existing
 ## License and credit
 
 GPL-3.0-only; see [LICENSE](LICENSE). Original copyright notices, source history and third-party licenses remain intact. The upstream README and credits are preserved in [UPSTREAM_README.md](UPSTREAM_README.md). Source changes in this fork are public. Upstream workflows are archived, not run by the fork.
+
+## Native UI AutoTest
+
+Linux CI runs the built executable in a virtual X11 screen with a separate disposable data directory, opens five actual windows in dark and bright themes, verifies representative Latin/Cyrillic font coverage and the fork logo, and uploads one PDF plus original PNGs and logs. A failed UI check fails the Linux job. The test mode is opt-in at compile time and requires explicit CI fixture settings. Windows/macOS only run the existing unit tests for now. No real accounts, mod downloads, Minecraft gameplay, or translated UI are covered by this smoke test.

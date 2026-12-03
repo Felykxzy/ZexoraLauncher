@@ -1337,6 +1337,10 @@ if(APPLE)
 endif()
 
 add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
+option(ZEXORA_ENABLE_UI_AUTOTEST "Enable isolated CI-only screenshot smoke test" OFF)
+if(ZEXORA_ENABLE_UI_AUTOTEST)
+    target_compile_definitions(${Launcher_Name} PRIVATE ZEXORA_UI_AUTOTEST)
+endif()
 target_link_options(${Launcher_Name} PRIVATE
     # /MANIFEST:NO disables generating a manifest file, we instead provide our own
     $<$<STREQUAL:${CMAKE_CXX_COMPILER_FRONTEND_VARIANT},MSVC>:/MANIFEST:NO>
