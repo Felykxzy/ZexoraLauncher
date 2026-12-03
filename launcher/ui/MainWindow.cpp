@@ -42,6 +42,7 @@
 #include "BuildConfig.h"
 #include "updater/ZexoraReleaseCheck.h"
 #include "ZexoraStrings.h"
+#include "ZexoraDoctor.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -236,6 +237,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
         helpMenuButton = dynamic_cast<QToolButton*>(ui->mainToolBar->widgetForAction(ui->actionHelpButton));
         ui->actionHelpButton->setMenu(new QMenu(this));
+        auto* doctorAction = ui->helpMenu->addAction(QStringLiteral("Zexora Doctor"));
+        connect(doctorAction, &QAction::triggered, this, [this] { zexoraDoctor(this); });
         ui->actionHelpButton->menu()->addActions(ui->helpMenu->actions());
         // Keep the Zexora release checker accessible in the Help menu.
         helpMenuButton->setPopupMode(QToolButton::InstantPopup);

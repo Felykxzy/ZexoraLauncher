@@ -147,6 +147,8 @@ jobs:
           if-no-files-found: warn
       - name: Migration converter tests
         run: python tools/zexora_migrate.py --self-test
+      - name: Modpack builder dependency tests
+        run: python tools/zexora_builder.py --self-test
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
