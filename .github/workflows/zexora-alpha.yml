@@ -21,7 +21,7 @@ jobs:
           - os: windows-2022
             artifact: Windows-x64
             vcvars: amd64
-          - os: macos-26
+          - os: macos-15
             artifact: macOS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -39,6 +39,12 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Select macOS Xcode
+        if: runner.os == 'macOS'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.1.1.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
       - name: Set up Java
         uses: actions/setup-java@v6.3.0
         with:
@@ -57,7 +63,7 @@ jobs:
         with:
           variant: ccache
           max-size: 2G
-          key: macos-26-${{ runner.arch }}-qt6.11.2-universal-release-v1
+          key: ${{ matrix.os }}-${{ runner.arch }}-qt6.11.2-universal-release-v1
           create-symlink: false
       - name: Configure macOS compiler cache
         if: runner.os == 'macOS'
