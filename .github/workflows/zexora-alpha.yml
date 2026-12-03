@@ -21,8 +21,10 @@ jobs:
           - os: windows-2022
             artifact: Windows-x64
             vcvars: amd64
-          - os: macos-15
-            artifact: macOS
+          # macOS temporarily disabled: runner repeatedly cancelled before starting.
+          # Re-enable this entry after runner availability is restored.
+          # - os: macos-15
+          #   artifact: macOS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -225,7 +227,7 @@ jobs:
           cd release
           test "$TAG" = v3.0.0-alpha.5
           test -f ZexoraLauncher-3.0.0-alpha.5-Windows-x64-Setup.exe
-          test -f ZexoraLauncher-3.0.0-alpha.5-macOS.dmg
+          # macOS distribution deferred; Windows and Linux prerelease only.
           test -f ZexoraLauncher-3.0.0-alpha.5-Linux-x86_64.AppImage
           sha256sum ZexoraLauncher-* > SHA256SUMS.txt
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Zexora 3.0.0 Alpha 5" --notes "Experimental unsigned packages. Automatic update check opens the official release page; no unattended installation. Microsoft and CurseForge require approved credentials. See source for test scope." ZexoraLauncher-* SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Zexora 3.0.0 Alpha 5" --notes "Experimental unsigned Windows and Linux packages. macOS is temporarily unavailable. Automatic update check opens the official release page; no unattended installation. Microsoft and CurseForge require approved credentials. See source for test scope." ZexoraLauncher-* SHA256SUMS.txt
