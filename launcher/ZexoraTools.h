@@ -13,7 +13,6 @@
 #include <QTimer>
 #include <QTemporaryDir>
 #include <QStandardPaths>
-#include <QRegularExpression>
 
 inline bool zexoraRunTool(QWidget* parent, const QString& script, const QStringList& args,
                           const QByteArray& input, QString& output)
@@ -80,52 +79,6 @@ inline bool zexoraRunTool(QWidget* parent, const QString& script, const QStringL
         return false;
     }
     return true;
-}
-
-inline QString zexoraBuildPack(QWidget* parent, const QString& output)
-{
-    bool ok = false;
-    const QString title = QStringLiteral("Zexora Builder");
-    const auto mc = QInputDialog::getText(parent, title, zexoraText("Minecraft version", "Версия Minecraft", "Версія Minecraft"),
-        QLineEdit::Normal, QStringLiteral("1.21.1"), &ok).trimmed();
-    if (!ok || mc.isEmpty()) return {};
-    const auto loader = QInputDialog::getItem(parent, title, zexoraText("Mod loader", "Загрузчик модов", "Завантажувач модів"),
-        {QStringLiteral("fabric"), QStringLiteral("forge"), QStringLiteral("neoforge"), QStringLiteral("quilt")}, 0, false, &ok);
-    if (!ok) return {};
-    const auto lv = QInputDialog::getText(parent, title, zexoraText("Exact loader version", "Точная версия загрузчика", "Точна версія завантажувача"),
-        QLineEdit::Normal, QString(), &ok).trimmed();
-    if (!ok || lv.isEmpty()) return {};
-    QString suggested;
-    if (!qEnvironmentVariableIsEmpty("ZEXORA_SHARED_AI_URL") &&
-        QMessageBox::question(parent, title, zexoraText(
-            "Use configured shared AI? Your description will be sent to that service. Do not include personal information.",
-            "Использовать настроенный ИИ? Описание будет отправлено сервису. Не указывайте личные данные.",
-            "Використати налаштований ШІ? Опис буде надіслано сервісу. Не вказуйте особистих даних.")) == QMessageBox::Yes) {
-        const auto wish = QInputDialog::getMultiLineText(parent, title,
-            zexoraText("Describe your modpack", "Опишите сборку", "Опишіть збірку"), QString(), &ok);
-        if (!ok) return {};
-        if (!wish.trimmed().isEmpty())
-            zexoraRunTool(parent, QStringLiteral("zexora_builder.py"),
-                {QStringLiteral("--ai-plan"), QStringLiteral("--mc"), mc, QStringLiteral("--loader"), loader},
-                wish.toUtf8(), suggested);
-    }
-    const auto projects = QInputDialog::getMultiLineText(parent, title,
-        zexoraText("Modrinth project slugs (space separated)", "Идентификаторы модов Modrinth через пробел", "Ідентифікатори модів Modrinth через пробіл"), suggested, &ok);
-    if (!ok || projects.trimmed().isEmpty()) return {};
-    const auto mods = projects.split(QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts);
-    const QRegularExpression token(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.+\\-]{0,127}$"));
-    for (const auto& mod : mods) {
-        if (!token.match(mod).hasMatch()) {
-            QMessageBox::warning(parent, title, zexoraText("Invalid project identifier", "Недопустимый идентификатор проекта", "Неприпустимий ідентифікатор проєкту"));
-            return {};
-        }
-    }
-    QString report;
-    if (!zexoraRunTool(parent, QStringLiteral("zexora_builder.py"),
-        QStringList{QStringLiteral("--mc"), mc, QStringLiteral("--loader"), loader, QStringLiteral("--loader-version"), lv,
-                    QStringLiteral("--output"), output, QStringLiteral("--")} + mods, {}, report))
-        return {};
-    return QFileInfo::exists(output) ? output : QString();
 }
 
 inline QString zexoraMigrateLegacy(QWidget* parent, const QString& output)

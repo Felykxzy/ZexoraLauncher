@@ -45,7 +45,6 @@
 #include "ZexoraDoctor.h"
 #include "ZexoraBackup.h"
 #include "ZexoraTools.h"
-#include "ZexoraHorizon.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -273,15 +272,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             refreshInstances();
             QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Restored as a new instance:", "Восстановлено в новую сборку:", "Відновлено в нову збірку:") + QStringLiteral("\n") + path);
         });
-        auto* builderAction = ui->helpMenu->addAction(QStringLiteral("Zexora Builder"));
-        connect(builderAction, &QAction::triggered, this, [this] {
-            QTemporaryDir temp;
-            if (!temp.isValid())
-                return;
-            const auto pack = zexoraBuildPack(this, temp.filePath(QStringLiteral("zexora.mrpack")));
-            if (!pack.isEmpty())
-                addInstance(pack, {});
-        });
         auto* migrationAction = ui->helpMenu->addAction(zexoraText("Import Zexora 2.x", "Импорт Zexora 2.x", "Імпорт Zexora 2.x"));
         connect(migrationAction, &QAction::triggered, this, [this] {
             QTemporaryDir temp;
@@ -290,10 +280,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             const auto pack = zexoraMigrateLegacy(this, temp.filePath(QStringLiteral("legacy.zip")));
             if (!pack.isEmpty())
                 addInstance(pack, {});
-        });
-        auto* horizonAction = ui->helpMenu->addAction(zexoraText("Horizon (Experimental)", "Horizon (Эксперимент)", "Horizon (Експеримент)"));
-        connect(horizonAction, &QAction::triggered, this, [this] {
-            zexoraHorizonOpen(this, APPLICATION->settings()->get("InstanceDir").toString());
         });
         ui->actionHelpButton->menu()->addActions(ui->helpMenu->actions());
         // Keep the Zexora release checker accessible in the Help menu.

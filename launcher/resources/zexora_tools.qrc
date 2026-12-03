@@ -1,6 +1,5 @@
 <RCC>
   <qresource prefix="/zexora-tools">
-    <file alias="zexora_builder.py">../../tools/zexora_builder.py</file>
     <file alias="zexora_migrate.py">../../tools/zexora_migrate.py</file>
   </qresource>
 </RCC>

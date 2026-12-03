@@ -11,14 +11,14 @@ inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, Q
 {
     const QFileInfo source(instanceRoot);
     const auto canonical = source.canonicalFilePath();
-    if (canonical.isEmpty() || !source.isDir() || source.isSymLink()) {
+    if (canonical.isEmpty() || !source.isDir() || source.isSymLink() || source.isJunction()) {
         error = QStringLiteral("Invalid instance directory");
         return false;
     }
     const QDir src(canonical);
     QDir parent(src.absoluteFilePath(".."));
     const QString backupRoot = parent.absoluteFilePath(".zexora-backups");
-    if (QFileInfo(backupRoot).isSymLink() || !parent.mkpath(".zexora-backups")) {
+    if (QFileInfo(backupRoot).isSymLink() || QFileInfo(backupRoot).isJunction() || !parent.mkpath(".zexora-backups")) {
         error = QStringLiteral("Cannot create backup directory");
         return false;
     }
@@ -35,7 +35,7 @@ inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, Q
         const auto info = files.fileInfo();
         const auto rel = src.relativeFilePath(path);
         const auto target = dest.absoluteFilePath(rel);
-        if (info.isSymLink() || (!info.isDir() && !info.isFile())) {
+        if (info.isSymLink() || info.isJunction() || (!info.isDir() && !info.isFile())) {
             error = QStringLiteral("Unsafe entry: ") + rel;
             return false;
         }

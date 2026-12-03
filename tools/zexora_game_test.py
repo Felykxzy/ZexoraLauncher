@@ -120,7 +120,12 @@ def demo(exe, root, out, name="Vanilla", mc="1.21.1", loader="", version=""):
         try:
             deadline = time.monotonic() + 480
             while time.monotonic() < deadline and proc.poll() is None:
-                window = game_window(proc, mc)
+                try:
+                    window = game_window(proc, mc)
+                except subprocess.TimeoutExpired:
+                    # A busy X11 server can temporarily delay a window query.
+                    time.sleep(3)
+                    continue
                 logs = list(inst.glob("*/logs/latest.log"))
                 evidence = False
                 for path in logs:
@@ -133,7 +138,10 @@ def demo(exe, root, out, name="Vanilla", mc="1.21.1", loader="", version=""):
                         (not loader or any(x.lower() in data.lower() for x in loader_evidence[name])))
                 if window and evidence:
                     time.sleep(8)
-                    second = game_window(proc, mc)
+                    try:
+                        second = game_window(proc, mc)
+                    except subprocess.TimeoutExpired:
+                        continue
                     if second and second[0] == window[0]:
                         subprocess.run(["scrot", "-o", str(screenshot)], check=True, timeout=15)
                         with Image.open(screenshot) as im:
@@ -250,10 +258,13 @@ def main():
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
               "limits": "Official demo startup only: no real account, full-game ownership, world gameplay or third-party mod compatibility tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Zexora 3.0 Beta 1 — GameTest", "", f"Commit: {report['commit']}", "",
+    lines = ["# Zexora 3.0 RC 1 — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
     for row in results:
         lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")
+    for row in results:
+        if not row["ok"]:
+            lines.extend(["", f"Failure: {row['case']} — {row.get('reason', row.get('exit_code', 'see artifact logs'))}"])
     lines += ["", report["limits"]]
     (out / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
     print("\n".join(lines))

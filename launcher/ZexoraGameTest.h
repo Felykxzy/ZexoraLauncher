@@ -13,7 +13,6 @@
 #include "Application.h"
 #include "InstanceList.h"
 #include "ZexoraBackup.h"
-#include "ZexoraHorizon.h"
 #include "InstanceImportTask.h"
 #include "settings/SettingsObject.h"
 #include "updater/ZexoraReleaseCheck.h"
@@ -36,18 +35,12 @@ inline void scheduleZexoraGameTest(Application& app)
         return;
     }
     QTimer::singleShot(1000, &app, [&app, mode] {
-        if (!QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_builder.py")) ||
-            !QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_migrate.py"))) {
+        if (!QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_migrate.py")) ||
+            QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_builder.py"))) {
             qCritical() << "GameTest: bundled Zexora tools missing";
             QCoreApplication::exit(1);
             return;
         }
-        if (!zexoraHorizonIsolationTest()) {
-            qCritical() << "GameTest: Horizon isolation fixture failed";
-            QCoreApplication::exit(1);
-            return;
-        }
-        qInfo() << "GameTest: Horizon isolation fixture PASS";
         if (mode == QStringLiteral("backup")) {
             const auto source = QDir::current().absoluteFilePath("instances/ci-test");
             QString path, error;

@@ -148,8 +148,6 @@ jobs:
           if-no-files-found: warn
       - name: Migration converter tests
         run: python tools/zexora_migrate.py --self-test
-      - name: Modpack builder dependency tests
-        run: python tools/zexora_builder.py --self-test
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
@@ -234,6 +232,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Zexora-RC1-packages-${{ matrix.artifact }}
+          overwrite: true
           path: packages/
           if-no-files-found: error
   publish:
@@ -264,4 +263,4 @@ jobs:
           # macOS distribution deferred; Windows and Linux prerelease only.
           test -f ZexoraLauncher-3.0.0-rc.1-Linux-x86_64.AppImage
           sha256sum ZexoraLauncher-* > SHA256SUMS.txt
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 1" --notes "Release candidate for Windows x64 and Linux x64; unsigned packages with SHA256 checksums. Includes Prism-based Java launch, migration, backups, Doctor and local dependency resolver. Horizon is an experimental bridge requiring a separately installed trusted launcher; actual Horizon gameplay is unverified. Remote AI is not enabled by default. Microsoft and CurseForge require approved credentials; real Microsoft sign-in is unverified. macOS deferred. Update checks open the release page; no unattended installation. Back up worlds before testing." ZexoraLauncher-* SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 1" --notes "Release candidate for Windows x64 and Linux x64; unsigned packages with SHA256 checksums. Includes Prism-based Java launch, normal modpack import, migration, backups and local rule-based Doctor. Horizon and AI Builder are excluded from this release candidate. Microsoft and CurseForge require approved credentials; real Microsoft sign-in is unverified. macOS deferred. Update checks open the release page; no unattended installation. Back up worlds before testing." ZexoraLauncher-* SHA256SUMS.txt
