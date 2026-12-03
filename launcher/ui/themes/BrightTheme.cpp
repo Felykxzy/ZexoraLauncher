@@ -94,6 +94,9 @@ QToolBar#instanceToolBar { border-left: 1px solid #ddd6ca; }
 QStatusBar { background: #ece8e1; border-top: 1px solid #ddd6ca; }
 QToolBar QToolButton { border: 1px solid transparent; border-radius: 7px; padding: 6px; }
 QToolBar QToolButton:hover { background: #f3efe8; border-color: #ddd6ca; }
+QToolBar#mainToolBar QToolButton { min-height: 24px; }
+QToolBar#instanceToolBar QToolButton { padding: 7px; }
+QToolBar QToolButton:focus { border-color: #d97f00; }
 QToolBar QToolButton:checked { background: #f3efe8; border-color: #d97f00; }
 QToolButton#zexoraAddButton, QToolButton#zexoraLaunchButton { background: #d97f00; color: #ffffff; font-weight: 700; border: 1px solid #d97f00; }
 QToolButton#zexoraAddButton:hover, QToolButton#zexoraLaunchButton:hover { background: #e89a2a; }
@@ -114,6 +117,8 @@ QLabel#zexoraLibraryTitle { font-weight: 700; font-size: 25px; }
 QLabel#zexoraLibrarySubtitle { color: #6b7482; }
 QMenu { background: #ffffff; border: 1px solid #ddd6ca; }
 QMenu::item:selected { background: #d97f00; color: #ffffff; }
+QAbstractItemView#zexoraInstanceView { border: 1px solid #ddd6ca; border-radius: 9px; }
+QToolBar::separator { background: #ddd6ca; width: 1px; margin: 4px; }
 QProgressBar { border: 1px solid #ddd6ca; border-radius: 4px; text-align: center; }
 QProgressBar::chunk { background: #d97f00; border-radius: 3px; })ZEXORA");
 }

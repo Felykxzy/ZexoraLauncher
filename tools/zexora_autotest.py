@@ -11,7 +11,7 @@ import tempfile
 
 from PIL import Image, ImageDraw, ImageFont
 
-EXPECTED = ("01-library", "02-settings", "03-accounts", "04-about", "05-create-instance")
+EXPECTED = ("01-library", "02-settings", "03-accounts", "04-about", "05-create-instance", "06-library-background-off")
 
 
 def pdf_report(out, results):
@@ -22,11 +22,11 @@ def pdf_report(out, results):
     cover = Image.new("RGB", (1400, 1000), "#121821")
     d = ImageDraw.Draw(cover)
     d.text((65, 55), "ZEXORA / AUTOTEST", fill="#ffb020", font=font(48))
-    d.text((65, 135), "3.0.0 Alpha 2 | Native Qt smoke test", fill="white", font=font(29))
+    d.text((65, 135), "3.0.0 Alpha 3 | Native Qt smoke test", fill="white", font=font(29))
     d.text((65, 195), "Commit: " + os.getenv("GITHUB_SHA", "local")[:12], fill="#bbc5d4", font=font(22))
     for i, row in enumerate(results):
         d.text((65, 265+i*100), row["theme"] + " theme: " + ("PASS" if row["ok"] else "FAIL")
-               + " | " + str(len(row["screenshots"])) + "/5 screenshots", fill="#66db96" if row["ok"] else "#ff7474", font=font(30))
+               + " | " + str(len(row["screenshots"])) + f"/{len(EXPECTED)} screenshots", fill="#66db96" if row["ok"] else "#ff7474", font=font(30))
     for i, line in enumerate(("Real launcher executable, English locale, isolated data.", "Screenshots are not mockups. Dialogs are dismissed without changes.", "No Microsoft login, mod installation or Minecraft gameplay tested.", "Visual review remains necessary; glyph checks are not full localization tests.")):
         d.text((65, 530+i*52), line, fill="#c2cbd8", font=font(22))
     pages.append(cover)
@@ -41,7 +41,7 @@ def pdf_report(out, results):
             draw.text((50, 30), row["theme"].upper()+" / "+name, fill="#ffb020", font=font(28))
             page.paste(pic, ((1400-pic.width)//2, 100+(840-pic.height)//2))
             pages.append(page)
-    pages[0].save(out / "Zexora_3.0.0_Alpha2_AutoTest.pdf", save_all=True, append_images=pages[1:], resolution=120)
+    pages[0].save(out / "Zexora_3.0.0_Alpha3_AutoTest.pdf", save_all=True, append_images=pages[1:], resolution=120)
 
 
 def main():
@@ -62,7 +62,7 @@ def main():
             (root / "zexoralauncher.cfg").write_text(
                 "[General]\nConfigVersion=1.3\nLanguage=en_US\nApplicationTheme="+theme+
                 "\nIconTheme="+icons+"\nIgnoreJavaWizard=true\nUserAskedAboutAutomaticJavaDownload=true\n"
-                "AutomaticJavaDownload=false\nAutomaticJavaSwitch=false\nPastebinURL=\nTheCat=false\n",
+                "AutomaticJavaDownload=false\nAutomaticJavaSwitch=false\nPastebinURL=\n",
                 encoding="utf-8")
             env = dict(os.environ, CI="true", ZEXORA_UI_AUTOTEST=str(root.resolve()), QT_QPA_PLATFORM="xcb")
             code = -1

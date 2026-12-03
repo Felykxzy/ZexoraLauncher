@@ -46,6 +46,8 @@
 
 QString BasicCatPack::path() const
 {
+    if (m_id == QStringLiteral("zexora-eclipse"))
+        return QStringLiteral(":/backgrounds/zexora-eclipse.svg");
     const auto now = QDate::currentDate();
     const auto birthday = QDate(now.year(), 11, 1);
     const auto xmas = QDate(now.year(), 12, 25);

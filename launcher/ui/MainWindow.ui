@@ -247,13 +247,13 @@
     <bool>true</bool>
    </property>
    <property name="icon">
-    <iconset theme="cat"/>
+    <iconset theme="appearance"/>
    </property>
    <property name="text">
-    <string>&amp;Meow</string>
+    <string>&amp;Background</string>
    </property>
    <property name="toolTip">
-    <string>It's a fluffy kitty :3</string>
+    <string>Toggle the library background artwork</string>
    </property>
   </action>
   <action name="actionToggleStatusBar">
@@ -758,7 +758,7 @@
     <iconset theme="viewfolder"/>
    </property>
    <property name="text">
-    <string>&amp;Cat Packs</string>
+    <string>&amp;Background Packs</string>
    </property>
    <property name="toolTip">
     <string>Open the cat packs folder in a file browser.</string>

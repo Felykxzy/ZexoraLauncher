@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
@@ -117,7 +118,30 @@ inline void scheduleZexoraAutoTest(Application& app)
                 qWarning() << "AutoTest: Zexora theme palette missing";
                 ok = false;
             }
+            const QPixmap eclipse(QStringLiteral(":/backgrounds/zexora-eclipse.svg"));
+            auto* toggle = window->findChild<QAction*>(QStringLiteral("actionCAT"));
+            auto* view = window->findChild<QAbstractItemView*>(QStringLiteral("zexoraInstanceView"));
+            if (eclipse.isNull() || !toggle || !toggle->isChecked() || !view) {
+                qWarning() << "AutoTest: default Eclipse background unavailable";
+                ok = false;
+            }
             ok = zexoraCapture(window, "01-library") && ok;
+            if (toggle && toggle->isChecked() && view) {
+                const auto before = view->viewport()->grab().toImage();
+                toggle->trigger();
+                view->viewport()->repaint();
+                const auto after = view->viewport()->grab().toImage();
+                if (toggle->isChecked() || before.isNull() || after.isNull() || before == after) {
+                    qWarning() << "AutoTest: background toggle did not change the rendered library";
+                    ok = false;
+                }
+                ok = zexoraCapture(window, "06-library-background-off") && ok;
+                toggle->trigger();
+                if (!toggle->isChecked()) {
+                    qWarning() << "AutoTest: background could not be restored";
+                    ok = false;
+                }
+            }
             ok = zexoraTestDialog(window, "actionSettings", "PageDialog", "02-settings") && ok;
             ok = zexoraTestDialog(window, "actionManageAccounts", "PageDialog", "03-accounts") && ok;
             ok = zexoraTestDialog(window, "actionAbout", "AboutDialog", "04-about") && ok;

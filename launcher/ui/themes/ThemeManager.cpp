@@ -300,7 +300,7 @@ QString ThemeManager::getCatPack(const QString& catName)
     }
     themeWarningLog() << "Tried to get invalid catPack:" << catName;
 
-    return m_catPacks.begin()->second->path();
+    return QStringLiteral(":/backgrounds/zexora-eclipse.svg");
 }
 
 QString ThemeManager::addCatPack(std::unique_ptr<CatPack> catPack)
@@ -316,13 +316,8 @@ QString ThemeManager::addCatPack(std::unique_ptr<CatPack> catPack)
 
 void ThemeManager::initializeCatPacks()
 {
-    QList<std::pair<QString, QString>> defaultCats{ { "kitteh", QObject::tr("Background Cat (from MultiMC)") },
-                                                    { "rory", QObject::tr("Rory ID 11 (drawn by Ashtaka)") },
-                                                    { "rory-flat", QObject::tr("Rory ID 11 (flat edition, drawn by Ashtaka)") },
-                                                    { "teawie", QObject::tr("Teawie (drawn by SympathyTea)") } };
-    for (const auto& [id, name] : defaultCats) {
-        addCatPack(std::unique_ptr<CatPack>(new BasicCatPack(id, name)));
-    }
+    // Keep user-installed background packs; the sole built-in choice is Zexora's own artwork.
+    addCatPack(std::make_unique<BasicCatPack>(QStringLiteral("zexora-eclipse"), QObject::tr("Zexora Eclipse")));
     if (!m_catPacksFolder.mkpath(".")) {
         themeWarningLog() << "Couldn't create catpacks folder";
     }

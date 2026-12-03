@@ -327,6 +327,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // Create the instance list widget
     {
         view = new InstanceView(ui->centralWidget);
+        view->setObjectName(QStringLiteral("zexoraInstanceView"));
 
         view->setSelectionMode(QAbstractItemView::SingleSelection);
         // FIXME: leaks ListViewDelegate
@@ -432,10 +433,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // TODO: refresh accounts here?
     // auto accounts = APPLICATION->accounts();
 
-    // load the news
-    {
+    // Avoid a dead news strip when the fork has no configured feed.
+    if (!BuildConfig.NEWS_RSS_URL.isEmpty()) {
         m_newsChecker->reloadNews();
         updateNewsLabel();
+    } else {
+        ui->newsToolBar->hide();
+        ui->newsToolBar->toggleViewAction()->setVisible(false);
     }
 
     if (APPLICATION->updaterEnabled()) {
@@ -484,6 +488,11 @@ void MainWindow::retranslateUi()
     }
 
     ui->retranslateUi(this);
+    ui->actionCAT->setIcon(QIcon(QStringLiteral(":/backgrounds/zexora-eclipse-icon.svg")));
+    if (auto* title = findChild<QLabel*>(QStringLiteral("zexoraLibraryTitle")))
+        title->setText(tr("Library"));
+    if (auto* subtitle = findChild<QLabel*>(QStringLiteral("zexoraLibrarySubtitle")))
+        subtitle->setText(tr("Minecraft instances"));
 
     MinecraftAccountPtr defaultAccount = APPLICATION->accounts()->defaultAccount();
     if (defaultAccount) {

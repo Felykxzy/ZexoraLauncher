@@ -1,10 +1,10 @@
-# Zexora Launcher — 3.0.0 Alpha 2
+# Zexora Launcher — 3.0.0 Alpha 3
 
 Independent experimental Minecraft launcher based on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher), derived from MultiMC and PolyMC. **Not endorsed by or affiliated with Prism Launcher.**
 
 This branch is a C++/Qt migration experiment, not a replacement for the existing Zexora 2.x launcher.
 
-## Alpha 2 scope
+## Alpha 3 scope
 
 - Independent name, app ID, executable, configuration and default data directory.
 - Automatic migration from other launchers disabled.
@@ -12,7 +12,8 @@ This branch is a C++/Qt migration experiment, not a replacement for the existing
 - Existing Prism engine remains substantially unchanged. Public upstream metadata, translations, legacy libraries and help endpoints are retained for compatibility, subject to their availability and terms.
 - Experimental CI for Windows, Linux and macOS. Artifacts are for development testing, unsigned, not production installers or official releases. Linux install tree may require system Qt/runtime libraries.
 - Original Zexora golden cube restored for application, Windows, Linux and macOS icon resources; dark/light color palettes ported from 2.x, branded toolbar and library header. Existing Prism actions and instance model remain intact.
-- Full 2.x navigation, layouts and Zexora-specific features are not yet ported.
+- The native Prism layout is intentionally preserved. Zexora Eclipse replaces the built-in cat choices; original artwork and notices remain in the source, and custom background packs remain supported. The background is optional with adjustable opacity.
+- The unused news strip is hidden when no news feed is configured. Zexora-specific 2.x features beyond branding are not yet ported.
 
 [Build and test status](https://github.com/Felykxzy/ZexoraLauncher/actions) · [Issues](https://github.com/Felykxzy/ZexoraLauncher/issues)
 
@@ -22,4 +23,4 @@ GPL-3.0-only; see [LICENSE](LICENSE). Original copyright notices, source history
 
 ## Native UI AutoTest
 
-Linux CI runs the built executable in a virtual X11 screen with a separate disposable data directory, opens five actual windows in dark and bright themes, verifies representative Latin/Cyrillic font coverage and the fork logo, and uploads one PDF plus original PNGs and logs. A failed UI check fails the Linux job. The test mode is opt-in at compile time and requires explicit CI fixture settings. Windows/macOS only run the existing unit tests for now. No real accounts, mod downloads, Minecraft gameplay, or translated UI are covered by this smoke test.
+Linux CI runs the built executable in a virtual X11 screen with a separate disposable data directory, opens five actual windows in dark and bright themes and captures the library with Eclipse enabled and disabled, verifies representative Latin/Cyrillic font coverage, the fork logo and the background toggle, and uploads one PDF plus original PNGs and logs. A failed UI check fails the Linux job. The test mode is opt-in at compile time and requires explicit CI fixture settings. Windows/macOS only run the existing unit tests for now. No real accounts, mod downloads, Minecraft gameplay, or translated UI are covered by this smoke test.

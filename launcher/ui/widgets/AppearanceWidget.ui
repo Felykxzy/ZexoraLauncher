@@ -31,7 +31,7 @@
         <item row="2" column="3">
          <widget class="QPushButton" name="catPackFolder">
           <property name="toolTip">
-           <string>View cat packs folder.</string>
+           <string>View background packs folder.</string>
           </property>
           <property name="text">
            <string>Open Folder</string>
@@ -61,7 +61,7 @@
         <item row="2" column="0">
          <widget class="QLabel" name="catPackLabel">
           <property name="text">
-           <string>&amp;Cat Pack:</string>
+           <string>&amp;Background:</string>
           </property>
           <property name="buddy">
            <cstring>catPackComboBox</cstring>
@@ -206,7 +206,7 @@
       <item>
        <widget class="QCheckBox" name="enableCatCheckBox">
         <property name="text">
-         <string>Enable cat</string>
+         <string>Enable library background</string>
         </property>
         <property name="checked">
          <bool>true</bool>
@@ -222,7 +222,7 @@
          <item>
           <widget class="QLabel" name="catOpacityLabel">
            <property name="text">
-            <string>Cat Opacity</string>
+            <string>Background opacity</string>
            </property>
           </widget>
          </item>
@@ -348,7 +348,7 @@
             </sizepolicy>
            </property>
            <property name="text">
-            <string>Cat Scaling</string>
+            <string>Background scaling</string>
            </property>
           </widget>
          </item>
@@ -582,7 +582,7 @@
                <string/>
               </property>
               <property name="icon">
-               <iconset theme="cat"/>
+               <iconset theme="appearance"/>
               </property>
               <property name="flat">
                <bool>true</bool>
