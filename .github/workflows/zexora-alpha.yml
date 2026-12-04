@@ -11,7 +11,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name != 'push' || github.event.head_commit.message != 'Publish verified macOS packages for Zexora RC 3'
     strategy:
       fail-fast: false
       matrix:
@@ -21,10 +20,8 @@ jobs:
           - os: windows-2022
             artifact: Windows-x64
             vcvars: amd64
-          # macOS temporarily disabled: runner repeatedly cancelled before starting.
-          # Re-enable this entry after runner availability is restored.
-          # - os: macos-15
-          #   artifact: macOS
+          - os: macos-15
+            artifact: macOS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -44,7 +41,6 @@ jobs:
       - name: Select macOS Xcode
         if: runner.os == 'macOS'
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.1.1.app/Contents/Developer
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
       - name: Set up Java
@@ -127,7 +123,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC3-AutoTest
+          name: Zexora-RC4-AutoTest
           path: autotest-report/
           if-no-files-found: warn
       - name: Native Russian UI AutoTest
@@ -139,7 +135,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC3-AutoTest-RU
+          name: Zexora-RC4-AutoTest-RU
           path: autotest-ru-report/
           if-no-files-found: warn
       - name: Native Ukrainian UI AutoTest
@@ -151,7 +147,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC3-AutoTest-UK
+          name: Zexora-RC4-AutoTest-UK
           path: autotest-uk-report/
           if-no-files-found: warn
       - name: Migration converter tests
@@ -159,7 +155,7 @@ jobs:
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.0.0-rc.3-${{ matrix.artifact }}
+          name: Zexora-3.0.0-rc.4-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -181,7 +177,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC3-GameTest
+          name: Zexora-RC4-GameTest
           path: gametest-report/
           if-no-files-found: warn
       - name: Summarize GameTest
@@ -218,9 +214,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-rc.3-macOS.dmg
-          hdiutil verify packages/ZexoraLauncher-3.0.0-rc.3-macOS.dmg
-          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-rc.3-macOS.zip
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-rc.4-macOS.dmg
+          hdiutil verify packages/ZexoraLauncher-3.0.0-rc.4-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-rc.4-macOS.zip
       - name: Rebuild production Linux binary without CI hooks
         if: runner.os == 'Linux'
         run: |
@@ -241,18 +237,18 @@ jobs:
           ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
           ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
           mv install-appdir/sharun install-appdir/AppRun
-          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-rc.3-Linux-x86_64.AppImage
+          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-rc.4-Linux-x86_64.AppImage
           chmod +x packages/*.AppImage
-          tar -czf packages/ZexoraLauncher-3.0.0-rc.3-Linux-x86_64.tar.gz -C install-appdir .
+          tar -czf packages/ZexoraLauncher-3.0.0-rc.4-Linux-x86_64.tar.gz -C install-appdir .
       - name: Upload distribution packages
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC3-packages-${{ matrix.artifact }}
+          name: Zexora-RC4-packages-${{ matrix.artifact }}
           overwrite: true
           path: packages/
           if-no-files-found: error
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.head_commit.message == 'Release Zexora 3.0.0 RC 3 after successful CI'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -260,23 +256,26 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Zexora-RC3-packages-*
+          pattern: Zexora-RC4-packages-*
           merge-multiple: true
           path: release
       - name: Publish tested prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v3.0.0-rc.3
+          TAG: v3.0.0-rc.4
           TARGET: ${{ github.sha }}
         run: |
           cd release
-          test "$TAG" = v3.0.0-rc.3
+          test "$TAG" = v3.0.0-rc.4
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
             echo "Release tag already exists; refusing to overwrite it."
             exit 1
           fi
-          test -f ZexoraLauncher-3.0.0-rc.3-Windows-x64-Setup.exe
-          # macOS distribution deferred; Windows and Linux prerelease only.
-          test -f ZexoraLauncher-3.0.0-rc.3-Linux-x86_64.AppImage
+          test -f ZexoraLauncher-3.0.0-rc.4-Windows-x64-Setup.exe
+          test -f ZexoraLauncher-3.0.0-rc.4-Windows-x64.zip
+          test -f ZexoraLauncher-3.0.0-rc.4-macOS.dmg
+          test -f ZexoraLauncher-3.0.0-rc.4-macOS.zip
+          test -f ZexoraLauncher-3.0.0-rc.4-Linux-x86_64.tar.gz
+          test -f ZexoraLauncher-3.0.0-rc.4-Linux-x86_64.AppImage
           sha256sum ZexoraLauncher-* > SHA256SUMS.txt
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 3" --notes "Release candidate for Windows x64 and Linux x64; unsigned packages with SHA256 checksums. Includes Prism-based Java launch, native migration without Python, responsive backup/restore dialogs and local rule-based Doctor. Horizon and AI Builder are excluded from this release candidate. Microsoft Client ID is configured and checked during build; actual OAuth sign-in and Minecraft ownership are unverified. CurseForge requires approved configuration. macOS qualification is separate; no macOS package included. Update checks open the release page; no unattended installation. Back up worlds before testing." ZexoraLauncher-* SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 4" --notes "Release candidate for Windows x64, Linux x64 and universal macOS (Intel and Apple Silicon); SHA256 checksums included. Windows and Linux are unsigned; macOS is ad-hoc signed, not notarized. Includes Prism-based Java launch, native migration without Python, responsive backup/restore dialogs and local rule-based Doctor. Horizon and AI Builder are excluded from this release candidate. Microsoft Client ID is configured and checked during build; actual OAuth sign-in and Minecraft ownership are unverified. CurseForge requires approved configuration. Hardened account file persistence, verified backup and migration copies, bounded log analysis and stricter release checks. Real Mac gameplay is unverified. Update checks open the release page; no unattended installation. Back up worlds before testing." ZexoraLauncher-* SHA256SUMS.txt

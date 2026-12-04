@@ -19,7 +19,7 @@
 // Accept only our numeric release and alpha/beta/rc tag format.
 inline std::optional<std::array<int, 5>> zexoraReleaseVersion(const QString& tag)
 {
-    static const QRegularExpression pattern(QStringLiteral(R"(^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-(alpha|beta|rc)\.(\d{1,6}))?$)"));
+    static const QRegularExpression pattern(QStringLiteral(R"(\Av?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-(alpha|beta|rc)\.(\d{1,6}))?\z)"));
     const auto match = pattern.match(tag);
     if (!match.hasMatch())
         return std::nullopt;
@@ -47,8 +47,9 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
     QObject::connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     QObject::connect(reply, &QNetworkReply::finished, parent, [parent, interactive, reply] {
         parent->setProperty("zexoraReleaseCheckRunning", false);
-        const auto document = QJsonDocument::fromJson(reply->readAll());
-        if (reply->error() != QNetworkReply::NoError || !document.isArray()) {
+        const auto payload = reply->read(2 * 1024 * 1024 + 1);
+        const auto document = QJsonDocument::fromJson(payload);
+        if (reply->error() != QNetworkReply::NoError || payload.size() > 2 * 1024 * 1024 || !document.isArray()) {
             if (interactive)
                 QMessageBox::warning(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"), zexoraText("Could not check GitHub releases. Try again later.", "Не удалось проверить релизы GitHub. Попробуйте позже.", "Не вдалося перевірити релізи GitHub. Спробуйте пізніше."));
             return;
@@ -64,7 +65,7 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
                 continue;
             const auto candidateTag = release.value("tag_name").toString();
             const auto candidate = zexoraReleaseVersion(candidateTag);
-            if (!candidate || *candidate <= best)
+            if (!candidate || *candidate <= best || ((*current)[3] == 3 && (*candidate)[3] != 3))
                 continue;
             bool package = false, checksums = false;
             const auto version = candidateTag.startsWith("v") ? candidateTag.mid(1) : candidateTag;
@@ -82,6 +83,9 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
                     continue;
                 package |= name == expected;
                 checksums |= name == "SHA256SUMS.txt";
+#if defined(Q_OS_MACOS)
+                checksums |= name == "SHA256SUMS-macOS.txt";
+#endif
             }
             if (package && checksums) {
                 best = *candidate;

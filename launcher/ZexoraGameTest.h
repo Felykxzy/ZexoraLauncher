@@ -19,6 +19,7 @@
 #include "updater/ZexoraReleaseCheck.h"
 #include <QUrl>
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/auth/AccountList.h"
 #include "minecraft/PackProfile.h"
 #include "tasks/Task.h"
 #include "ui/dialogs/ChooseOfflineNameDialog.h"
@@ -30,12 +31,29 @@ inline void scheduleZexoraGameTest(Application& app)
     if (qEnvironmentVariable("CI") != "true" || root.isEmpty() ||
         QDir(root).canonicalPath() != QDir::current().canonicalPath() ||
         !QFileInfo::exists(".zexora-ci-fixture") ||
-        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack") && mode != QStringLiteral("backup") && mode != QStringLiteral("migration"))) {
+        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack") && mode != QStringLiteral("backup") && mode != QStringLiteral("migration") && mode != QStringLiteral("account-storage"))) {
         qCritical() << "GameTest: refused non-fixture or unknown mode";
         QTimer::singleShot(0, &app, [] { QCoreApplication::exit(2); });
         return;
     }
     QTimer::singleShot(1000, &app, [&app, mode] {
+        if (mode == QStringLiteral("account-storage")) {
+            const QDir root = QDir::current();
+            AccountList accounts;
+            const auto unsafe = root.filePath("account-fixture-dir");
+            accounts.setListFilePath(unsafe, false);
+            const bool directoryRefused = !accounts.loadList() && !accounts.saveList() && QFileInfo::exists(unsafe + "/sentinel");
+            accounts.setListFilePath(root.filePath("account-fixture-link"), false);
+            const bool linkRefused = !accounts.loadList() && !accounts.saveList();
+            const auto safe = root.filePath("account-fixture-safe.json");
+            accounts.setListFilePath(safe, false);
+            const bool saved = accounts.saveList() && accounts.loadList();
+            const auto perms = QFileInfo(safe).permissions();
+            const bool restricted = !(perms & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther));
+            qInfo() << "GameTest ACCOUNT STORAGE" << directoryRefused << linkRefused << saved << restricted;
+            QCoreApplication::exit(directoryRefused && linkRefused && saved && restricted ? 0 : 1);
+            return;
+        }
         if (mode == QStringLiteral("migration")) {
             const auto root = QDir::current();
             const auto instances = root.absoluteFilePath("instances");
@@ -55,6 +73,8 @@ inline void scheduleZexoraGameTest(Application& app)
                 ok = zexoraRestoreBackup(QDir::current().absoluteFilePath("instances"), path, restored, error);
             if (ok)
                 qInfo() << "GameTest RESTORE" << restored;
+            QString unsafePath, unsafeError;
+            ok = ok && !zexoraBackupInstance(QDir::current().absoluteFilePath("instances/unsafe-backup"), unsafePath, unsafeError);
 
             qInfo() << "GameTest BACKUP" << ok << path << error;
             QCoreApplication::exit(ok ? 0 : 1);
@@ -64,7 +84,7 @@ inline void scheduleZexoraGameTest(Application& app)
             const auto a = zexoraReleaseVersion(QStringLiteral("3.0.0-alpha.5"));
             const auto b = zexoraReleaseVersion(QStringLiteral("v3.0.0-alpha.10"));
             const auto c = zexoraReleaseVersion(QStringLiteral("3.0.0"));
-            if (!a || !b || !c || !(*a < *b && *b < *c) || zexoraReleaseVersion(QStringLiteral("../bad"))) {
+            if (!a || !b || !c || !(*a < *b && *b < *c) || zexoraReleaseVersion(QStringLiteral("../bad")) || zexoraReleaseVersion(QStringLiteral("v3.0.0\n"))) {
                 qCritical() << "GameTest: release version ordering failed";
                 QCoreApplication::exit(1);
                 return;

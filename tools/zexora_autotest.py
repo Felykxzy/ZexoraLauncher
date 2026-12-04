@@ -27,7 +27,7 @@ def pdf_report(out, results, locale):
     cover = Image.new("RGB", (1400, 1000), "#121821")
     d = ImageDraw.Draw(cover)
     d.text((65, 55), "ZEXORA / AUTOTEST", fill="#ffb020", font=font(48))
-    d.text((65, 135), "3.0.0 RC 3 | Проверка интерфейса Qt" if ru else "3.0.0 RC 3 | Native Qt smoke test", fill="white", font=font(29))
+    d.text((65, 135), "3.0.0 RC 4 | Проверка интерфейса Qt" if ru else "3.0.0 RC 4 | Native Qt smoke test", fill="white", font=font(29))
     d.text((65, 195), "Commit: " + os.getenv("GITHUB_SHA", "local")[:12], fill="#bbc5d4", font=font(22))
     for i, row in enumerate(results):
         d.text((65, 265+i*100), (("Тёмная тема: " if row["theme"] == "dark" else "Светлая тема: ") if ru else row["theme"] + " theme: ") + (("УСПЕХ" if row["ok"] else "ОШИБКА") if ru else ("PASS" if row["ok"] else "FAIL"))
@@ -47,7 +47,7 @@ def pdf_report(out, results, locale):
             draw.text((50, 30), (("ТЁМНАЯ" if row["theme"] == "dark" else "СВЕТЛАЯ") + " / " + dict(zip(EXPECTED, ("Библиотека", "Настройки", "Аккаунты", "О программе", "Создание сборки", "Фон отключён")))[name]) if ru else row["theme"].upper()+" / "+name, fill="#ffb020", font=font(28))
             page.paste(pic, ((1400-pic.width)//2, 100+(840-pic.height)//2))
             pages.append(page)
-    pages[0].save(out / ("Zexora_3.0.0_RC3_AutoTest_" + locale.split("_")[0].upper() + ".pdf"), save_all=True, append_images=pages[1:], resolution=120)
+    pages[0].save(out / ("Zexora_3.0.0_RC4_AutoTest_" + locale.split("_")[0].upper() + ".pdf"), save_all=True, append_images=pages[1:], resolution=120)
 
 
 def language_catalog(language):

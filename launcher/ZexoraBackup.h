@@ -7,6 +7,39 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QSet>
+#include <QCryptographicHash>
+
+inline bool zexoraSafeCopyEntry(const QString& root, const QFileInfo& info, QSet<QString>& seen)
+{
+    const auto rel = QDir(root).relativeFilePath(info.absoluteFilePath());
+    auto canonical = info.canonicalFilePath();
+    auto prefix = QDir::fromNativeSeparators(root) + '/';
+    canonical = QDir::fromNativeSeparators(canonical);
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    canonical = canonical.toCaseFolded();
+    prefix = prefix.toCaseFolded();
+#endif
+    if (info.isSymLink() || info.isJunction() || (!info.isFile() && !info.isDir())
+        || !canonical.startsWith(prefix) || seen.contains(rel.toCaseFolded()))
+        return false;
+    seen.insert(rel.toCaseFolded());
+    return true;
+}
+
+inline bool zexoraCopyVerified(const QFileInfo& info, const QString& target)
+{
+    const auto path = info.absoluteFilePath();
+    if (!QDir().mkpath(QFileInfo(target).absolutePath()) || !QFile::copy(path, target))
+        return false;
+    QFile source(path), copy(target);
+    if (!source.open(QIODevice::ReadOnly) || !copy.open(QIODevice::ReadOnly))
+        return false;
+    QCryptographicHash a(QCryptographicHash::Sha256), b(QCryptographicHash::Sha256);
+    return a.addData(&source) && b.addData(&copy) && a.result() == b.result()
+        && QFileInfo(target).size() == info.size() && QFileInfo(path).size() == info.size()
+        && QFileInfo(path).lastModified() == info.lastModified();
+}
 inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, QString& error)
 {
     const QFileInfo source(instanceRoot);
@@ -16,6 +49,11 @@ inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, Q
         return false;
     }
     const QDir src(canonical);
+    if (source.fileName().startsWith(".zexora-") || !QFileInfo(src.filePath("instance.cfg")).isFile()
+        || !QFileInfo(src.filePath("mmc-pack.json")).isFile()) {
+        error = QStringLiteral("Invalid instance metadata");
+        return false;
+    }
     QDir parent(src.absoluteFilePath(".."));
     const QString backupRoot = parent.absoluteFilePath(".zexora-backups");
     if (QFileInfo(backupRoot).isSymLink() || QFileInfo(backupRoot).isJunction() || !parent.mkpath(".zexora-backups")) {
@@ -28,6 +66,7 @@ inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, Q
         return false;
     }
     QDir dest(staging.path());
+    QSet<QString> seen;
     QDirIterator files(canonical, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                        QDirIterator::Subdirectories);
     while (files.hasNext()) {
@@ -35,7 +74,7 @@ inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, Q
         const auto info = files.fileInfo();
         const auto rel = src.relativeFilePath(path);
         const auto target = dest.absoluteFilePath(rel);
-        if (info.isSymLink() || info.isJunction() || (!info.isDir() && !info.isFile())) {
+        if (!zexoraSafeCopyEntry(canonical, info, seen)) {
             error = QStringLiteral("Unsafe entry: ") + rel;
             return false;
         }
@@ -44,9 +83,7 @@ inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, Q
                 error = QStringLiteral("Cannot create directory: ") + rel;
                 return false;
             }
-        } else if (!QDir().mkpath(QFileInfo(target).absolutePath()) || !QFile::copy(path, target)
-                   || QFileInfo(target).size() != info.size() || QFileInfo(path).size() != info.size()
-                   || QFileInfo(path).lastModified() != info.lastModified()) {
+        } else if (!zexoraCopyVerified(info, target)) {
             error = QStringLiteral("Copy failed or source changed: ") + rel;
             return false;
         }
@@ -58,6 +95,7 @@ inline bool zexoraBackupInstance(const QString& instanceRoot, QString& result, Q
         error = QStringLiteral("Cannot finalize backup");
         return false;
     }
+    staging.setAutoRemove(false);
     result = finalPath;
     return true;
 }
@@ -86,6 +124,7 @@ inline bool zexoraRestoreBackup(const QString& instancesRoot, const QString& sna
     }
     const QDir src(canonical);
     QDir dest(staging.path());
+    QSet<QString> seen;
     QDirIterator files(canonical, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                        QDirIterator::Subdirectories);
     while (files.hasNext()) {
@@ -93,7 +132,7 @@ inline bool zexoraRestoreBackup(const QString& instancesRoot, const QString& sna
         const auto info = files.fileInfo();
         const auto rel = src.relativeFilePath(path);
         const auto target = dest.absoluteFilePath(rel);
-        if (info.isSymLink() || info.isJunction() || (!info.isDir() && !info.isFile())) {
+        if (!zexoraSafeCopyEntry(canonical, info, seen)) {
             error = QStringLiteral("Unsafe snapshot entry: ") + rel;
             return false;
         }
@@ -102,9 +141,7 @@ inline bool zexoraRestoreBackup(const QString& instancesRoot, const QString& sna
                 error = QStringLiteral("Cannot create directory: ") + rel;
                 return false;
             }
-        } else if (!QDir().mkpath(QFileInfo(target).absolutePath()) || !QFile::copy(path, target)
-                   || QFileInfo(target).size() != info.size() || QFileInfo(path).size() != info.size()
-                   || QFileInfo(path).lastModified() != info.lastModified()) {
+        } else if (!zexoraCopyVerified(info, target)) {
             error = QStringLiteral("Copy failed or snapshot changed: ") + rel;
             return false;
         }
@@ -114,6 +151,7 @@ inline bool zexoraRestoreBackup(const QString& instancesRoot, const QString& sna
         error = QStringLiteral("Cannot finalize restored instance");
         return false;
     }
+    staging.setAutoRemove(false);
     result = finalPath;
     return true;
 }

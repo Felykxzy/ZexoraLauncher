@@ -433,6 +433,11 @@ bool AccountList::loadList()
         return false;
     }
 
+    const QFileInfo info(m_listFilePath);
+    if (info.isSymLink() || info.isJunction() || (info.exists() && !info.isFile())) {
+        qWarning() << "Refusing unsafe account list path";
+        return false;
+    }
     QFile file(m_listFilePath);
 
     // Try to open the file and fail if we can't.
@@ -443,14 +448,21 @@ bool AccountList::loadList()
     }
 
     // Read the file and close it.
-    QByteArray jsonData = file.readAll();
+    constexpr qint64 maxAccountBytes = 16 * 1024 * 1024;
+    if (file.size() > maxAccountBytes) {
+        qWarning() << "Account list exceeds size limit";
+        return false;
+    }
+    QByteArray jsonData = file.read(maxAccountBytes + 1);
+    if (file.error() != QFileDevice::NoError || jsonData.size() > maxAccountBytes)
+        return false;
     file.close();
 
     auto jsonDoc = Json::requireObject(jsonData, "account list file");
 
     // Fail if the JSON is invalid or the root is not an object.
     if (!jsonDoc) {
-        qCritical() << "Failed to parse account list file:" << jsonDoc.error();
+        qCritical() << "Failed to parse account list file";
         return false;
     }
 
@@ -508,11 +520,11 @@ bool AccountList::saveList()
     if (!FS::ensureFilePathExists(m_listFilePath))
         return false;
 
-    // make sure the file wasn't overwritten with a folder before (fixes a bug)
-    QFileInfo finfo(m_listFilePath);
-    if (finfo.isDir()) {
-        QDir badDir(m_listFilePath);
-        badDir.removeRecursively();
+    // Never delete a directory or follow a link while persisting credentials.
+    const QFileInfo finfo(m_listFilePath);
+    if (finfo.isSymLink() || finfo.isJunction() || (finfo.exists() && !finfo.isFile())) {
+        qCritical() << "Refusing unsafe account list destination";
+        return false;
     }
 
     qDebug() << "Writing account list to" << m_listFilePath;
@@ -552,8 +564,23 @@ bool AccountList::saveList()
     }
 
     // Write the JSON to the file.
-    file.write(doc.toJson());
-    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+    const auto bytes = doc.toJson();
+    const auto permissions = QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser;
+#ifdef Q_OS_UNIX
+    if (!file.setPermissions(permissions)) {
+        file.cancelWriting();
+        qCritical() << "Cannot restrict account file permissions";
+        return false;
+    }
+#else
+    // Windows Qt permission flags do not represent an ACL; retain the user profile ACL.
+    file.setPermissions(permissions);
+#endif
+    if (bytes.size() > 16 * 1024 * 1024 || file.write(bytes) != bytes.size()) {
+        file.cancelWriting();
+        qCritical() << "Account list write failed or size limit exceeded";
+        return false;
+    }
     if (file.commit()) {
         qDebug() << "Saved account list to" << m_listFilePath;
         return true;

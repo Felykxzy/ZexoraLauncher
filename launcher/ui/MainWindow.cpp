@@ -256,10 +256,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             });
             const auto& path = result.path;
             const auto& error = result.error;
-            if (result.ok)
-                QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Backup created:", "Копия создана:", "Копію створено:") + QStringLiteral("\n") + path);
-            else
-                QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Backup failed:", "Ошибка копирования:", "Помилка копіювання:") + QStringLiteral("\n") + error);
+            QMessageBox box(result.ok ? QMessageBox::Information : QMessageBox::Warning, QStringLiteral("Zexora"),
+                (result.ok ? zexoraText("Backup created:", "Копия создана:", "Копію створено:")
+                           : zexoraText("Backup failed:", "Ошибка копирования:", "Помилка копіювання:"))
+                    + QStringLiteral("\n") + (result.ok ? path : error), QMessageBox::Ok, this);
+            box.setTextFormat(Qt::PlainText);
+            box.exec();
         });
         auto* restoreBackup = backupMenu->addAction(zexoraText("Restore as new instance", "Восстановить как новую сборку", "Відновити як нову збірку"));
         connect(restoreBackup, &QAction::triggered, this, [this] {
@@ -278,11 +280,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             const auto& path = result.path;
             const auto& error = result.error;
             if (!result.ok) {
-                QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Restore failed:", "Ошибка восстановления:", "Помилка відновлення:") + QStringLiteral("\n") + error);
+                QMessageBox box(QMessageBox::Warning, QStringLiteral("Zexora"), zexoraText("Restore failed:", "Ошибка восстановления:", "Помилка відновлення:") + QStringLiteral("\n") + error, QMessageBox::Ok, this);
+                box.setTextFormat(Qt::PlainText);
+                box.exec();
                 return;
             }
             refreshInstances();
-            QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Restored as a new instance:", "Восстановлено в новую сборку:", "Відновлено в нову збірку:") + QStringLiteral("\n") + path);
+            QMessageBox box(QMessageBox::Information, QStringLiteral("Zexora"), zexoraText("Restored as a new instance:", "Восстановлено в новую сборку:", "Відновлено в нову збірку:") + QStringLiteral("\n") + path, QMessageBox::Ok, this);
+            box.setTextFormat(Qt::PlainText);
+            box.exec();
         });
         auto* migrationAction = ui->helpMenu->addAction(zexoraText("Import Zexora 2.x", "Импорт Zexora 2.x", "Імпорт Zexora 2.x"));
         connect(migrationAction, &QAction::triggered, this, [this] {

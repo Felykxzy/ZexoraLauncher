@@ -2,6 +2,7 @@
 #pragma once
 #include "ZexoraStrings.h"
 #include <QFile>
+#include <QFileInfo>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QStringList>
@@ -15,12 +16,18 @@ inline void zexoraDoctor(QWidget* parent)
     if (path.isEmpty())
         return;
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 16 * 1024 * 1024) {
+    if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly) || file.size() > 16 * 1024 * 1024) {
         QMessageBox::warning(parent, QStringLiteral("Zexora Doctor"),
             zexoraText("Cannot read log (16 MiB limit).", "Не удалось прочитать лог (лимит 16 МиБ).", "Не вдалося прочитати лог (ліміт 16 МіБ)."));
         return;
     }
-    const auto log = QString::fromUtf8(file.readAll()).toLower();
+    const auto data = file.read(16 * 1024 * 1024 + 1);
+    if (file.error() != QFileDevice::NoError || data.size() > 16 * 1024 * 1024) {
+        QMessageBox::warning(parent, QStringLiteral("Zexora Doctor"),
+            zexoraText("Cannot read log (16 MiB limit).", "Не удалось прочитать лог (лимит 16 МиБ).", "Не вдалося прочитати лог (ліміт 16 МіБ)."));
+        return;
+    }
+    const auto log = QString::fromUtf8(data).toLower();
     QStringList hints;
     if (log.contains(QStringLiteral("unsupportedclassversionerror")))
         hints << zexoraText("Check the Java version required by Minecraft and its mods.", "Проверьте версию Java, необходимую Minecraft и модам.", "Перевірте версію Java, потрібну Minecraft і модам.");

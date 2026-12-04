@@ -220,6 +220,11 @@ def backup_test(exe, root, out):
     config = inst / "minecraft/config/example.cfg"
     config.parent.mkdir()
     config.write_bytes(b"fixture config")
+    unsafe = root / "instances/unsafe-backup"
+    unsafe.mkdir()
+    (unsafe / "instance.cfg").write_bytes((inst / "instance.cfg").read_bytes())
+    (unsafe / "mmc-pack.json").write_bytes((inst / "mmc-pack.json").read_bytes())
+    (unsafe / "outside-link").symlink_to(source)
     with (out / "backup.log").open("wb") as log:
         proc = subprocess.run([str(exe), "--dir", str(root)], cwd=root, env=env_for(root, "backup", "1.21.1"),
                               stdout=log, stderr=subprocess.STDOUT, timeout=120)
@@ -227,6 +232,7 @@ def backup_test(exe, root, out):
     ok = (proc.returncode == 0 and len(copies) == 1
           and (copies[0] / "minecraft/saves/world/level.dat").read_bytes() == source.read_bytes()
           and (copies[0] / "minecraft/config/example.cfg").read_bytes() == config.read_bytes())
+    ok = ok and not list((root / "instances/.zexora-backups").glob("unsafe-backup-*")) and not list((root / "instances/.zexora-backups").glob(".incomplete-*"))
     restored = list((root / "instances").glob("restored-*"))
     ok = (ok and len(restored) == 1
           and (restored[0] / "minecraft/saves/world/level.dat").read_bytes() == source.read_bytes()
@@ -268,6 +274,26 @@ def migration_test(exe, root, out):
         return dict(case="Native legacy migration", scope="native import and isolation", ok=False, reason=str(exc))
 
 
+def account_storage_test(exe, root, out):
+    fixture(root, "1.21.1")
+    directory = root / "account-fixture-dir"
+    directory.mkdir()
+    sentinel = directory / "sentinel"
+    sentinel.write_bytes(b"preserve")
+    target = root / "account-fixture-target.json"
+    target.write_bytes(b"not an account")
+    (root / "account-fixture-link").symlink_to(target)
+    with (out / "account-storage.log").open("wb") as log:
+        proc = subprocess.run([str(exe), "--dir", str(root)], cwd=root,
+                              env=env_for(root,"account-storage","1.21.1"),
+                              stdout=log, stderr=subprocess.STDOUT, timeout=120)
+    safe = root / "account-fixture-safe.json"
+    ok = (proc.returncode == 0 and sentinel.read_bytes() == b"preserve"
+          and target.read_bytes() == b"not an account" and safe.is_file()
+          and safe.stat().st_mode & 0o077 == 0)
+    return dict(case="Account file storage", scope="directory and symlink rejected, fixture preserved, empty account list saved with private Unix permissions", ok=ok)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", type=Path, required=True)
@@ -288,10 +314,12 @@ def main():
         results.append(backup_test(exe, Path(temp), out))
     with tempfile.TemporaryDirectory(prefix=".zexora-migration-", dir=Path.cwd()) as temp:
         results.append(migration_test(exe, Path(temp), out))
+    with tempfile.TemporaryDirectory(prefix=".zexora-accounts-", dir=Path.cwd()) as temp:
+        results.append(account_storage_test(exe, Path(temp), out))
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
               "limits": "Official demo startup only: no real account, full-game ownership, world gameplay or third-party mod compatibility tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Zexora 3.0 RC 3 — GameTest", "", f"Commit: {report['commit']}", "",
+    lines = ["# Zexora 3.0 RC 4 — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
     for row in results:
         lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")

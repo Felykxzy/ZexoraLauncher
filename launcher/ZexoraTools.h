@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "ZexoraFileTasks.h"
+#include "ZexoraBackup.h"
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -82,9 +83,7 @@ inline ZexoraFileResult zexoraConvertLegacy(const QString& sourcePath, const QSt
         const auto target = out.filePath("minecraft/" + rel);
         if (info.isDir()) {
             if (QDir().mkpath(target)) return true;
-        } else if (QDir().mkpath(QFileInfo(target).absolutePath()) && QFile::copy(info.absoluteFilePath(),target)
-            && QFileInfo(target).size()==info.size() && QFileInfo(info.absoluteFilePath()).size()==info.size()
-            && QFileInfo(info.absoluteFilePath()).lastModified()==info.lastModified()) return true;
+        } else if (zexoraCopyVerified(info, target)) return true;
         error = QStringLiteral("Copy failed or source changed: ") + rel;
         return false;
     };
@@ -110,6 +109,7 @@ inline ZexoraFileResult zexoraConvertLegacy(const QString& sourcePath, const QSt
     const auto dest = QDir(root).filePath("imported-"+QUuid::createUuid().toString(QUuid::WithoutBraces));
     if (QFileInfo::exists(dest) || !QDir().rename(stage.path(),dest))
         return {false, {}, QStringLiteral("Cannot finalize migration")};
+    stage.setAutoRemove(false);
     return {true,dest,{}};
 }
 inline QString zexoraMigrateLegacy(QWidget* parent,const QString& instances) {
