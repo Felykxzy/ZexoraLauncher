@@ -239,6 +239,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
         helpMenuButton = dynamic_cast<QToolButton*>(ui->mainToolBar->widgetForAction(ui->actionHelpButton));
         ui->actionHelpButton->setMenu(new QMenu(this));
+        auto* discordAction = ui->helpMenu->addAction(zexoraText("Discord activity", "Активность Discord", "Активність Discord"));
+        discordAction->setObjectName(QStringLiteral("zexoraDiscordActivity"));
+        discordAction->setCheckable(true);
+        discordAction->setChecked(APPLICATION->settings()->get("ZexoraDiscordPresence").toBool());
+        connect(discordAction, &QAction::toggled, this, [](bool enabled) {
+            APPLICATION->settings()->set("ZexoraDiscordPresence", enabled);
+        });
         auto* doctorAction = ui->helpMenu->addAction(QStringLiteral("Zexora Doctor"));
         connect(doctorAction, &QAction::triggered, this, [this] { zexoraDoctor(this); });
         auto* backupMenu = ui->helpMenu->addMenu(zexoraText("Zexora backups", "Резервные копии Zexora", "Резервні копії Zexora"));
@@ -412,9 +419,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         proxymodel->sort(0);
         connect(proxymodel, &InstanceProxyModel::dataChanged, this, &MainWindow::instanceDataChanged);
 
-        view->setModel(proxymodel);
         view->setSourceOfGroupCollapseStatus(
             [](const QString& groupName) -> bool { return APPLICATION->instances()->isGroupCollapsed(groupName); });
+        view->setModel(proxymodel);
         connect(view, &InstanceView::groupStateChanged, APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
         auto* libraryLayout = new QVBoxLayout();
         libraryLayout->setContentsMargins(18, 14, 18, 10);
@@ -527,7 +534,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     setSelectedInstanceById(APPLICATION->settings()->get("SelectedInstance").toString());
 
-    // removing this looks stupid
+    QTimer::singleShot(0, view, [this] { view->updateGeometries(); });
     view->setFocus();
 
     retranslateUi();
@@ -556,6 +563,8 @@ void MainWindow::retranslateUi()
 
     ui->retranslateUi(this);
     ui->actionCAT->setText(zexoraText("&Background", "&Фон", "&Тло"));
+    if (auto* action = findChild<QAction*>(QStringLiteral("zexoraDiscordActivity")))
+        action->setText(zexoraText("Discord activity", "Активность Discord", "Активність Discord"));
     ui->actionCAT->setIcon(QIcon(QStringLiteral(":/backgrounds/zexora-eclipse-icon.svg")));
     if (auto* title = findChild<QLabel*>(QStringLiteral("zexoraLibraryTitle")))
         title->setText(zexoraText("Library", "Библиотека", "Бібліотека"));

@@ -77,9 +77,13 @@ InstanceView::~InstanceView()
 
 void InstanceView::setModel(QAbstractItemModel* model)
 {
+    if (this->model() == model) return;
     QAbstractItemView::setModel(model);
+    if (!model) return;
     connect(model, &QAbstractItemModel::modelReset, this, &InstanceView::modelReset);
     connect(model, &QAbstractItemModel::rowsRemoved, this, &InstanceView::rowsRemoved);
+    connect(model, &QAbstractItemModel::layoutChanged, this, [this] { scheduleDelayedItemsLayout(); });
+    scheduleDelayedItemsLayout();
 }
 
 void InstanceView::dataChanged([[maybe_unused]] const QModelIndex& topLeft,
@@ -168,6 +172,7 @@ void InstanceView::updateScrollbar()
 void InstanceView::updateGeometries()
 {
     m_geometryCache.clear();
+    if (!model()) return;
 
     QMap<LocaleString, VisualGroup*> cats;
 

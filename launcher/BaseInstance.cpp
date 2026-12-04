@@ -291,12 +291,14 @@ void BaseInstance::setRunning(bool running)
     }
 
     m_isRunning = running;
+    if (!running) m_isMinecraftRunning = false;
 
     emit runningStatusChanged(running);
 }
 
 void BaseInstance::setMinecraftRunning(bool running)
 {
+    m_isMinecraftRunning = running;
     if (!settings()->get("RecordGameTime").toBool()) {
         return;
     }

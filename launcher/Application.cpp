@@ -42,6 +42,8 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "ZexoraDiscordPresence.h"
+#include "minecraft/PackProfile.h"
 
 #include "DataMigrationTask.h"
 #include "Json.h"
@@ -810,6 +812,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("InstRenamingMode", "AskEverytime");
         m_settings->registerSetting("EditInstanceOnDoubleClick", false);
         m_settings->registerSetting("SelectedInstance", QString());
+        m_settings->registerSetting("ZexoraDiscordPresence", false);
 
         // Window state and geometry
         m_settings->registerSetting("MainWindowState", "");
@@ -993,6 +996,36 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         qInfo() << "Loading Instances...";
         m_instances->loadList();
         qInfo() << "<> Instances loaded.";
+        if (qEnvironmentVariable("CI") != QStringLiteral("true")) {
+            auto* presence = new ZexoraDiscord::Presence(this, [this] {
+                ZexoraDiscord::State result;
+                result.enabled = m_settings->get("ZexoraDiscordPresence").toBool();
+                if (!result.enabled || !m_instances) return result;
+                MinecraftInstance* running = nullptr;
+                for (int i = 0; i < m_instances->count(); ++i) {
+                    auto* candidate = m_instances->at(i);
+                    if (candidate->isMinecraftRunning() && (!running || candidate->lastLaunch() > running->lastLaunch()))
+                        running = candidate;
+                }
+                if (!running) return result;
+                result.playing = true;
+                result.instanceId = running->id();
+                if (auto* pack = running->getPackProfile()) {
+                    result.version = pack->getComponentVersion("net.minecraft");
+                    result.loader = QStringLiteral("Vanilla");
+                    for (const auto& entry : QList<QPair<QString,QString>>{
+                        {"net.fabricmc.fabric-loader", "Fabric"}, {"net.minecraftforge", "Forge"},
+                        {"net.neoforged", "NeoForge"}, {"org.quiltmc.quilt-loader", "Quilt"}}) {
+                        if (!pack->getComponentVersion(entry.first).isEmpty()) {
+                            result.loader = entry.second;
+                            break;
+                        }
+                    }
+                }
+                return result;
+            });
+            connect(this, &Application::aboutToQuit, presence, [presence] { presence->stop(); });
+        }
     }
 
     // and accounts

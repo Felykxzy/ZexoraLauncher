@@ -116,6 +116,7 @@ class BaseInstance : public QObject {
     void setMinecraftRunning(bool running);
     void setRunning(bool running);
     bool isRunning() const;
+    bool isMinecraftRunning() const { return m_isMinecraftRunning; }
     int64_t totalTimePlayed() const;
     int64_t lastTimePlayed() const;
     bool countTimePlayed() const;
@@ -305,6 +306,7 @@ class BaseInstance : public QObject {
     std::unique_ptr<SettingsObject> m_settings;
     // InstanceFlags m_flags;
     bool m_isRunning = false;
+    bool m_isMinecraftRunning = false;
     std::unique_ptr<LaunchTask> m_launchProcess;
     QDateTime m_timeStarted;
     RuntimeContext m_runtimeContext;
