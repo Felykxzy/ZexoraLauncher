@@ -31,7 +31,7 @@ def main():
     files = sorted(p.relative_to(tree) for p in tree.rglob("*") if p.is_file())
     dirs = sorted({p.parent for p in files if p.parent != pathlib.Path(".")}, key=lambda x: len(x.parts), reverse=True)
     dirs = sorted(set(dirs).union(*(set(x.parents)-{pathlib.Path(".")} for x in dirs)), key=lambda x: len(x.parts), reverse=True)
-    installer = out / "ZexoraLauncher-3.0.0-rc.1-Windows-x64-Setup.exe"
+    installer = out / "ZexoraLauncher-3.0.0-rc.2-Windows-x64-Setup.exe"
     def safe(p):
         s = str(p).replace("/", "\\")
         if any(x in s for x in ('$', '"', "\n", "\r")):
@@ -55,7 +55,7 @@ def main():
               'CreateShortcut "$SMPROGRAMS\\Zexora Launcher.lnk" "$INSTDIR\\zexoralauncher.exe"',
               'WriteRegStr HKCU "Software\\ZexoraLauncher" "InstallDir" "$INSTDIR"',
               'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ZexoraLauncher" "DisplayName" "Zexora Launcher"',
-              'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ZexoraLauncher" "DisplayVersion" "3.0.0-rc.1"',
+              'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ZexoraLauncher" "DisplayVersion" "3.0.0-rc.2"',
               'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ZexoraLauncher" "UninstallString" \'"$INSTDIR\\uninstall.exe"\'',
               'SectionEnd', 'Section "Uninstall"']
     lines += [f'Delete "$INSTDIR\\{safe(p)}"' for p in files]
@@ -69,7 +69,7 @@ def main():
     compiler = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
     subprocess.run([compiler, str(script)], check=True)
     script.unlink()
-    with zipfile.ZipFile(out / "ZexoraLauncher-3.0.0-rc.1-Windows-x64.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(out / "ZexoraLauncher-3.0.0-rc.2-Windows-x64.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:
             z.write(tree / p, p.as_posix())
 

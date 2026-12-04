@@ -1247,6 +1247,16 @@ bool Application::createSetupWizard()
     bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
     bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
     bool login = !m_accounts->anyAccountIsValid() && (capabilities().testAnyFlags(Application::SupportsMSA));
+#ifdef ZEXORA_UI_AUTOTEST
+    // Only isolated test fixtures skip the interactive setup login page.
+    // This does not create accounts, change entitlement checks, or enable full-game launches.
+    const auto fixtureRoot = qEnvironmentVariable("ZEXORA_UI_AUTOTEST");
+    if (qEnvironmentVariable("CI") == "true" && !fixtureRoot.isEmpty()
+        && QDir(fixtureRoot).canonicalPath() == QDir::current().canonicalPath()
+        && QFileInfo::exists(".zexora-ci-fixture")) {
+        login = false;
+    }
+#endif
     bool themeInterventionRequired = !validWidgets || !validIcons;
     bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava || login;
     if (wizardRequired) {
