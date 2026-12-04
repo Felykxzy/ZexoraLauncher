@@ -237,6 +237,37 @@ def backup_test(exe, root, out):
     return dict(case="Backup and restore", scope="native snapshot and recovery into a separate instance, byte-for-byte world/config checks and original preservation", ok=ok)
 
 
+def migration_test(exe, root, out):
+    fixture(root, "1.21.1")
+    for name in ("legacy", "legacy-unsafe"):
+        legacy = root / name
+        saves = legacy / "minecraft/saves/world"
+        saves.mkdir(parents=True)
+        (legacy / "instance.json").write_text(json.dumps({"mc":"1.21.1","loader":"fabric","loader_version":"0.16.14"}))
+        (legacy / "accounts.json").write_text("private fixture")
+        (saves / "level.dat").write_bytes(b"world fixture")
+        (legacy / "minecraft/launch.sh").write_text("not imported")
+    (root / "legacy-unsafe/minecraft/saves/link").symlink_to(root / "legacy/accounts.json")
+    with (out / "migration.log").open("wb") as log:
+        proc = subprocess.run([str(exe), "--dir", str(root)], cwd=root, env=env_for(root,"migration","1.21.1"),
+                              stdout=log, stderr=subprocess.STDOUT, timeout=120)
+    copies = list((root / "instances").glob("imported-*"))
+    try:
+        assert proc.returncode == 0 and len(copies) == 1
+        copy = copies[0]
+        assert (copy / "minecraft/saves/world/level.dat").read_bytes() == b"world fixture"
+        assert not (copy / "accounts.json").exists()
+        assert not (copy / "minecraft/launch.sh").exists()
+        assert not list((root / "instances").glob(".zexora-migrate-*"))
+        components = json.loads((copy / "mmc-pack.json").read_text())["components"]
+        assert any(c["uid"] == "net.fabricmc.fabric-loader" and c["version"] == "0.16.14" for c in components)
+        (copy / "minecraft/saves/world/level.dat").write_bytes(b"changed")
+        assert (root / "legacy/minecraft/saves/world/level.dat").read_bytes() == b"world fixture"
+        return dict(case="Native legacy migration", scope="C++ import, source preserved, links and overlap rejected, accounts and commands excluded", ok=True)
+    except Exception as exc:
+        return dict(case="Native legacy migration", scope="native import and isolation", ok=False, reason=str(exc))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", type=Path, required=True)
@@ -255,10 +286,12 @@ def main():
         results.append(pack_import(exe, Path(temp), out))
     with tempfile.TemporaryDirectory(prefix=".zexora-backup-", dir=Path.cwd()) as temp:
         results.append(backup_test(exe, Path(temp), out))
+    with tempfile.TemporaryDirectory(prefix=".zexora-migration-", dir=Path.cwd()) as temp:
+        results.append(migration_test(exe, Path(temp), out))
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
               "limits": "Official demo startup only: no real account, full-game ownership, world gameplay or third-party mod compatibility tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Zexora 3.0 RC 2 — GameTest", "", f"Commit: {report['commit']}", "",
+    lines = ["# Zexora 3.0 RC 3 — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
     for row in results:
         lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")

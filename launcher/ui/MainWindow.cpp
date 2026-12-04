@@ -248,9 +248,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
                 QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Select a stopped, editable instance.", "Выберите остановленную доступную сборку.", "Виберіть зупинену доступну збірку."));
                 return;
             }
-            QString path, error;
-            const auto ok = zexoraBackupInstance(m_selectedInstance->instanceRoot(), path, error);
-            if (ok)
+            const auto source = m_selectedInstance->instanceRoot();
+            const auto result = zexoraFileOperation(this, [source] {
+                ZexoraFileResult r;
+                r.ok = zexoraBackupInstance(source, r.path, r.error);
+                return r;
+            });
+            const auto& path = result.path;
+            const auto& error = result.error;
+            if (result.ok)
                 QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Backup created:", "Копия создана:", "Копію створено:") + QStringLiteral("\n") + path);
             else
                 QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Backup failed:", "Ошибка копирования:", "Помилка копіювання:") + QStringLiteral("\n") + error);
@@ -264,8 +270,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
                 return;
             if (QMessageBox::question(this, QStringLiteral("Zexora"), zexoraText("Create a new instance from this backup? Existing instances will not be overwritten.", "Создать новую сборку из копии? Существующие сборки не будут перезаписаны.", "Створити нову збірку з копії? Наявні збірки не буде перезаписано.")) != QMessageBox::Yes)
                 return;
-            QString path, error;
-            if (!zexoraRestoreBackup(root, snapshot, path, error)) {
+            const auto result = zexoraFileOperation(this, [root, snapshot] {
+                ZexoraFileResult r;
+                r.ok = zexoraRestoreBackup(root, snapshot, r.path, r.error);
+                return r;
+            });
+            const auto& path = result.path;
+            const auto& error = result.error;
+            if (!result.ok) {
                 QMessageBox::warning(this, QStringLiteral("Zexora"), zexoraText("Restore failed:", "Ошибка восстановления:", "Помилка відновлення:") + QStringLiteral("\n") + error);
                 return;
             }
@@ -274,12 +286,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         });
         auto* migrationAction = ui->helpMenu->addAction(zexoraText("Import Zexora 2.x", "Импорт Zexora 2.x", "Імпорт Zexora 2.x"));
         connect(migrationAction, &QAction::triggered, this, [this] {
-            QTemporaryDir temp;
-            if (!temp.isValid())
-                return;
-            const auto pack = zexoraMigrateLegacy(this, temp.filePath(QStringLiteral("legacy.zip")));
-            if (!pack.isEmpty())
-                addInstance(pack, {});
+            const auto path = zexoraMigrateLegacy(this, APPLICATION->settings()->get("InstanceDir").toString());
+            if (!path.isEmpty()) {
+                refreshInstances();
+                QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Imported as a new instance.", "Импортировано в новую сборку.", "Імпортовано в нову збірку."));
+            }
         });
         ui->actionHelpButton->menu()->addActions(ui->helpMenu->actions());
         // Keep the Zexora release checker accessible in the Help menu.

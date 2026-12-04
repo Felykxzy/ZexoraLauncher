@@ -134,7 +134,7 @@ QString Config::versionString() const
 
 QString Config::printableVersionString() const
 {
-    return versionString() + QStringLiteral("-rc.2");
+    return versionString() + QStringLiteral("-rc.3");
 }
 
 QString Config::compilerID() const

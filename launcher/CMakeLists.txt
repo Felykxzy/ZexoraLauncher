@@ -1336,13 +1336,10 @@ if(APPLE)
     endif()
 endif()
 
-# Generate normal resource sources instead of Qt resource helper targets.
-qt_add_resources(ZEXORA_TOOL_RESOURCES resources/zexora_tools.qrc)
-add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS} ${ZEXORA_TOOL_RESOURCES})
+add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
 option(ZEXORA_ENABLE_UI_AUTOTEST "Enable isolated CI-only screenshot smoke test" OFF)
 if(ZEXORA_ENABLE_UI_AUTOTEST)
-    target_compile_definitions(${Launcher_Name} PRIVATE ZEXORA_UI_AUTOTEST)
-    target_compile_definitions(Launcher_logic PRIVATE ZEXORA_UI_AUTOTEST)
+    set_source_files_properties(main.cpp Application.cpp PROPERTIES COMPILE_DEFINITIONS ZEXORA_UI_AUTOTEST)
 endif()
 target_link_options(${Launcher_Name} PRIVATE
     # /MANIFEST:NO disables generating a manifest file, we instead provide our own

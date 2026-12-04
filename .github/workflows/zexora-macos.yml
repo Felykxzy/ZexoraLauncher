@@ -1,0 +1,246 @@
+name: Zexora macOS — experimental qualification
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: zexora-macos-${{ github.ref }}
+  # Let a running universal macOS build finish instead of cancelling it on every push.
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 3 after successful CI'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            artifact: macOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_PLATFORM: zexora-alpha
+      BUILD_TYPE: Release
+      CMAKE_OSX_ARCHITECTURES: x86_64;arm64
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Select macOS Xcode
+        if: runner.os == 'macOS'
+        run: |
+          xcodebuild -version
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: zulu
+          java-version: "17"
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-dependencies
+        with:
+          build-type: Release
+          artifact-name: ${{ matrix.artifact }}
+          vcvars-arch: ${{ matrix.vcvars || 'amd64' }}
+          qt-version: 6.11.2
+      - name: Set up macOS compiler cache
+        if: runner.os == 'macOS'
+        uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          variant: ccache
+          max-size: 2G
+          key: ${{ matrix.os }}-${{ runner.arch }}-qt6.11.2-universal-release-v1
+          create-symlink: false
+      - name: Configure macOS compiler cache
+        if: runner.os == 'macOS'
+        run: |
+          ccache --version
+          ccache --zero-stats
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+      - name: Configure
+        env:
+          ZEXORA_MSA_CLIENT_ID: ${{ vars.ZEXORA_MSA_CLIENT_ID }}
+        run: |
+          # The OAuth client ID is a public application identifier, not a client secret.
+          if [[ ! "$ZEXORA_MSA_CLIENT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] || [[ "$ZEXORA_MSA_CLIENT_ID" == "00000000-0000-0000-0000-000000000000" ]]; then
+            echo "::error::ZEXORA_MSA_CLIENT_ID is missing or is not a valid application UUID in repository Actions Variables."
+            exit 1
+          fi
+          echo "Microsoft application Client ID: configured (format verified; live sign-in not tested)" >> "$GITHUB_STEP_SUMMARY"
+          compiler_cache=()
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cache_exe="$(command -v ccache)"
+            compiler_cache=(-D "CMAKE_C_COMPILER_LAUNCHER=$cache_exe" -D "CMAKE_CXX_COMPILER_LAUNCHER=$cache_exe")
+          fi
+          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-alpha -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          python -c 'import os,pathlib; s=pathlib.Path("build/buildconfig/BuildConfig.cpp").read_text(encoding="utf-8"); assert "MSA_CLIENT_ID = " + chr(34) + os.environ["ZEXORA_MSA_CLIENT_ID"] + chr(34) + ";" in s, "Microsoft Client ID was not embedded in BuildConfig"; print("Microsoft Client ID embedded in generated build configuration")'
+      - name: Compile
+        run: cmake --build --preset default --config Release --parallel 2
+      - name: Show macOS cache statistics
+        if: always() && runner.os == 'macOS'
+        run: |
+          if command -v ccache >/dev/null 2>&1; then
+            ccache --show-stats
+            {
+              echo "## macOS compiler cache"
+              echo '~~~text'
+              ccache --show-stats
+              echo '~~~'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Test
+        run: ctest --preset ci --build-config Release
+      - name: Install development tree
+        run: |
+          cmake --install build --config Release --prefix "$PWD/alpha-install"
+          if [ "$RUNNER_OS" = "Windows" ]; then test -f alpha-install/zexoralauncher.exe
+          elif [ "$RUNNER_OS" = "macOS" ]; then test -f alpha-install/ZexoraLauncher.app/Contents/MacOS/zexoralauncher
+          else test -f alpha-install/bin/zexoralauncher; fi
+      - name: Install Linux screenshot tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb xauth fonts-dejavu-core libxcb-cursor0
+          python -m pip install Pillow
+      - name: Native UI AutoTest
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_autotest.py --exe alpha-install/bin/zexoralauncher --out autotest-report
+      - name: Upload AutoTest PDF and logs
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-RC3-AutoTest
+          path: autotest-report/
+          if-no-files-found: warn
+      - name: Native Russian UI AutoTest
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_autotest.py --locale ru --exe alpha-install/bin/zexoralauncher --out autotest-ru-report
+      - name: Upload Russian AutoTest PDF and logs
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-RC3-AutoTest-RU
+          path: autotest-ru-report/
+          if-no-files-found: warn
+      - name: Native Ukrainian UI AutoTest
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_autotest.py --locale uk --exe alpha-install/bin/zexoralauncher --out autotest-uk-report
+      - name: Upload Ukrainian AutoTest PDF and logs
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-RC3-AutoTest-UK
+          path: autotest-uk-report/
+          if-no-files-found: warn
+      - name: Migration converter tests
+        run: python tools/zexora_migrate.py --self-test
+      - name: Upload unsigned development artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-3.0.0-rc.3-${{ matrix.artifact }}
+          path: alpha-install/
+          if-no-files-found: error
+
+      - name: Set up Java 21 for Minecraft demo
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Install GameTest tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y scrot xdotool x11-xserver-utils libgl1-mesa-dri libgl1 libopenal1
+      - name: Real metadata and official demo GameTest
+        if: runner.os == 'Linux'
+        timeout-minutes: 65
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" python tools/zexora_game_test.py --exe alpha-install/bin/zexoralauncher --out gametest-report
+      - name: Upload GameTest evidence
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-RC3-GameTest
+          path: gametest-report/
+          if-no-files-found: warn
+      - name: Summarize GameTest
+        if: always() && runner.os == 'Linux'
+        run: |
+          if [ -f gametest-report/report.md ]; then cat gametest-report/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Package Windows installer and archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          python tools/zexora_package_windows.py --tree alpha-install --out packages
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = (Resolve-Path packages/*-Setup.exe).Path
+          $dest = Join-Path $env:RUNNER_TEMP 'zexora-installer-test'
+          $save = Join-Path $env:APPDATA 'ZexoraLauncher\instances\ci-preserve\minecraft\saves\sentinel.txt'
+          New-Item -ItemType Directory -Path (Split-Path $save) -Force | Out-Null
+          Set-Content $save 'keep'
+          for ($i=0; $i -lt 2; $i++) {
+            $proc = Start-Process $installer -ArgumentList "/S /D=$dest" -Wait -PassThru
+            if ($proc.ExitCode -ne 0 -or -not (Test-Path "$dest\zexoralauncher.exe") -or (Get-Content $save) -ne 'keep') { throw 'Install/reinstall preservation failed' }
+          }
+      - name: Package macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p packages dmg-root
+          app="alpha-install/ZexoraLauncher.app"
+          lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/zexoralauncher"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto "$app" "dmg-root/Zexora Launcher.app"
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-rc.3-macOS.dmg
+          hdiutil verify packages/ZexoraLauncher-3.0.0-rc.3-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-rc.3-macOS.zip
+      - name: Rebuild production Linux binary without CI hooks
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S . -B build -D ZEXORA_ENABLE_UI_AUTOTEST=OFF
+          cmake --build --preset default --config Release --parallel 2
+          rm -rf alpha-install
+          cmake --install build --config Release --prefix "$PWD/alpha-install"
+          test -f alpha-install/bin/zexoralauncher
+      - name: Package Linux AppImage
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p packages
+          cp -a alpha-install install-appdir
+          UBUNTU_LIB_PATH="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          sharun lib4bin --hard-links --with-hooks --dst-dir install-appdir install-appdir/bin/* "$QT_PLUGIN_PATH"/*/*.so "$UBUNTU_LIB_PATH/libssl.so.3"
+          find install-appdir -name '*gamemode*' -exec rm -f {} +
+          echo "ZEXORALAUNCHER_DISABLE_GLVULKAN=1" >> install-appdir/.env
+          ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
+          ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
+          mv install-appdir/sharun install-appdir/AppRun
+          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-rc.3-Linux-x86_64.AppImage
+          chmod +x packages/*.AppImage
+          tar -czf packages/ZexoraLauncher-3.0.0-rc.3-Linux-x86_64.tar.gz -C install-appdir .
+      - name: Upload distribution packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-RC3-packages-${{ matrix.artifact }}
+          overwrite: true
+          path: packages/
+          if-no-files-found: error

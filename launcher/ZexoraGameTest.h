@@ -13,6 +13,7 @@
 #include "Application.h"
 #include "InstanceList.h"
 #include "ZexoraBackup.h"
+#include "ZexoraTools.h"
 #include "InstanceImportTask.h"
 #include "settings/SettingsObject.h"
 #include "updater/ZexoraReleaseCheck.h"
@@ -29,16 +30,20 @@ inline void scheduleZexoraGameTest(Application& app)
     if (qEnvironmentVariable("CI") != "true" || root.isEmpty() ||
         QDir(root).canonicalPath() != QDir::current().canonicalPath() ||
         !QFileInfo::exists(".zexora-ci-fixture") ||
-        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack") && mode != QStringLiteral("backup"))) {
+        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack") && mode != QStringLiteral("backup") && mode != QStringLiteral("migration"))) {
         qCritical() << "GameTest: refused non-fixture or unknown mode";
         QTimer::singleShot(0, &app, [] { QCoreApplication::exit(2); });
         return;
     }
     QTimer::singleShot(1000, &app, [&app, mode] {
-        if (!QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_migrate.py")) ||
-            QFileInfo::exists(QStringLiteral(":/zexora-tools/zexora_builder.py"))) {
-            qCritical() << "GameTest: bundled Zexora tools missing";
-            QCoreApplication::exit(1);
+        if (mode == QStringLiteral("migration")) {
+            const auto root = QDir::current();
+            const auto instances = root.absoluteFilePath("instances");
+            const auto result = zexoraConvertLegacy(root.absoluteFilePath("legacy"), instances);
+            const auto refused = zexoraConvertLegacy(root.absoluteFilePath("legacy-unsafe"), instances);
+            const auto overlap = zexoraConvertLegacy(root.absoluteFilePath("legacy"), root.absoluteFilePath("legacy/minecraft"));
+            qInfo() << "GameTest MIGRATION" << result.ok << result.error << refused.ok << overlap.ok;
+            QCoreApplication::exit(result.ok && !refused.ok && !overlap.ok ? 0 : 1);
             return;
         }
         if (mode == QStringLiteral("backup")) {

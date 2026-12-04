@@ -60,11 +60,30 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
         QString tag;
         for (const auto& value : document.array()) {
             const auto release = value.toObject();
-            if (release.value("draft").toBool() || (best[3] == 3 && (*current)[3] == 3 && release.value("prerelease").toBool()))
+            if (release.value("draft").toBool() || ((*current)[3] == 3 && release.value("prerelease").toBool()))
                 continue;
             const auto candidateTag = release.value("tag_name").toString();
             const auto candidate = zexoraReleaseVersion(candidateTag);
-            if (candidate && *candidate > best && !release.value("assets").toArray().isEmpty()) {
+            if (!candidate || *candidate <= best)
+                continue;
+            bool package = false, checksums = false;
+            const auto version = candidateTag.startsWith("v") ? candidateTag.mid(1) : candidateTag;
+#if defined(Q_OS_WIN)
+            const auto expected = QStringLiteral("ZexoraLauncher-") + version + "-Windows-x64-Setup.exe";
+#elif defined(Q_OS_MACOS)
+            const auto expected = QStringLiteral("ZexoraLauncher-") + version + "-macOS.dmg";
+#else
+            const auto expected = QStringLiteral("ZexoraLauncher-") + version + "-Linux-x86_64.AppImage";
+#endif
+            for (const auto& entry : release.value("assets").toArray()) {
+                const auto asset = entry.toObject();
+                const auto name = asset.value("name").toString();
+                if (asset.value("state").toString() != "uploaded" || asset.value("size").toDouble() <= 0)
+                    continue;
+                package |= name == expected;
+                checksums |= name == "SHA256SUMS.txt";
+            }
+            if (package && checksums) {
                 best = *candidate;
                 tag = candidateTag;
             }

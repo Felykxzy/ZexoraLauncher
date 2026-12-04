@@ -69,7 +69,7 @@ inline bool zexoraRestoreBackup(const QString& instancesRoot, const QString& sna
     const QFileInfo backupRoot(instances.absoluteFilePath(".zexora-backups"));
     const QFileInfo source(snapshot);
     const auto canonical = source.canonicalFilePath();
-    if (base.canonicalFilePath().isEmpty() || !base.isDir() || base.isSymLink()
+    if (base.canonicalFilePath().isEmpty() || !base.isDir() || base.isSymLink() || base.isJunction()
         || backupRoot.isSymLink() || backupRoot.isJunction() || !backupRoot.isDir()
         || canonical.isEmpty() || !source.isDir() || source.isSymLink() || source.isJunction()
         || source.fileName().startsWith(".")

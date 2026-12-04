@@ -520,6 +520,9 @@ QList<InstanceId> InstanceList::discoverInstances()
         for (const auto& dirInfo :
              QDirListing(rootDir, QDirListing::IteratorFlag::DirsOnly | QDirListing::IteratorFlag::ResolveSymlinks |
                                       QDirListing::IteratorFlag::IncludeHidden | QDirListing::IteratorFlag::FollowDirSymlinks)) {
+            const auto name = dirInfo.fileName();
+            if (name == ".zexora-backups" || name.startsWith(".zexora-restore-") || name.startsWith(".zexora-migrate-"))
+                continue;
             if (!QFileInfo::exists(FS::PathCombine(dirInfo.absoluteFilePath(), "instance.cfg"))) {
                 continue;
             }
