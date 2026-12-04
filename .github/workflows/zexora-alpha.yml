@@ -199,10 +199,18 @@ jobs:
           $save = Join-Path $env:APPDATA 'ZexoraLauncher\instances\ci-preserve\minecraft\saves\sentinel.txt'
           New-Item -ItemType Directory -Path (Split-Path $save) -Force | Out-Null
           Set-Content $save 'keep'
+          $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+          $shortcut = Join-Path $desktop 'Zexora Launcher.lnk'
+          $shell = New-Object -ComObject WScript.Shell
           for ($i=0; $i -lt 2; $i++) {
             $proc = Start-Process $installer -ArgumentList "/S /D=$dest" -Wait -PassThru
             if ($proc.ExitCode -ne 0 -or -not (Test-Path "$dest\zexoralauncher.exe") -or (Get-Content $save) -ne 'keep') { throw 'Install/reinstall preservation failed' }
+            if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw 'Desktop shortcut missing' }
+            $link = $shell.CreateShortcut($shortcut)
+            if ($link.TargetPath -ne (Join-Path $dest 'zexoralauncher.exe') -or $link.WorkingDirectory -ne $dest) { throw 'Desktop shortcut has incorrect target or working directory' }
           }
+          $proc = Start-Process (Join-Path $dest 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Test-Path -LiteralPath $shortcut) -or (Get-Content $save) -ne 'keep') { throw 'Uninstall shortcut cleanup or user data preservation failed' }
       - name: Package macOS disk image
         if: runner.os == 'macOS'
         run: |
