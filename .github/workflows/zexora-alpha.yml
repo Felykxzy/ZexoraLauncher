@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name != 'push' || github.event.head_commit.message != 'Split RC 4 workflows and publish verified platform packages'
+    if: github.event_name != 'push' || github.event.head_commit.message != 'Fix RC 4 release publication from current workflow revision'
     strategy:
       fail-fast: false
       matrix:
@@ -275,15 +275,31 @@ jobs:
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
           files+=(SHA256SUMS.txt)
+          # Recovered packages were built from the original RC4 source. The
+          # publication commit may differ only in workflow files and README.
+          SOURCE_SHA="${SOURCE_SHA:-$TARGET}"
+          if [ "$SOURCE_SHA" != "$TARGET" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...$TARGET" > ../source-compare.json
+            python -c 'import json; c=json.load(open("../source-compare.json")); assert c["status"]=="ahead" and set(f["filename"] for f in c["files"]) <= {".github/workflows/zexora-alpha.yml",".github/workflows/zexora-macos.yml","README.md"}, "Source differs from tested revision"'
+          fi
+          verify_tag() {
+            local sha
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)"
+            if [ "$sha" != "$TARGET" ] && [ "$sha" != "$SOURCE_SHA" ]; then
+              echo "::error::Existing release tag does not point to an approved source revision."
+              return 1
+            fi
+          }
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+            verify_tag
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)" = true
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .draft)" = false
           else
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
-              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+              verify_tag
             fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 4" --notes "Platform packages are published independently after successful CI. See assets for currently available platforms."
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Zexora 3.0.0 RC 4" --notes "Platform packages are published independently after successful CI. See assets for currently available platforms." "${files[@]}"
+            verify_tag
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../before.json
           for file in "${files[@]}"; do
@@ -299,7 +315,7 @@ jobs:
           done
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../after.json
           python - <<'PY'
-          import json
+          import json, os
           before=json.load(open("../before.json"))
           after=json.load(open("../after.json"))
           old={a["name"]:(a["id"],a["digest"]) for a in before["assets"]}
@@ -313,14 +329,14 @@ jobs:
           }
           for label, files in groups.items():
               notes.append("- "+label+": "+("available" if all(n in new for n in files) else "pending successful CI and publication"))
-          notes += ["", "Hardened account storage, SHA256-verified backup and migration copies, bounded log analysis and stricter update checks. Horizon and AI Builder are excluded. Microsoft Client ID is configured; actual sign-in, ownership and Mac gameplay are unverified. Windows and Linux packages are unsigned; macOS is ad-hoc signed, not notarized. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Back up worlds before testing. No unattended updates."]
+          notes += ["", "Tested application source: " + os.environ.get("SOURCE_SHA",os.environ["TARGET"]), "Hardened account storage, SHA256-verified backup and migration copies, bounded log analysis and stricter update checks. Horizon and AI Builder are excluded. Microsoft Client ID is configured; actual sign-in, ownership and Mac gameplay are unverified. Windows and Linux packages are unsigned; macOS is ad-hoc signed, not notarized. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Back up worlds before testing. No unattended updates."]
           open("../notes.md","w").write("\n".join(notes)+"\n")
           PY
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
           echo "Verified packages published without replacing existing assets." >> "$GITHUB_STEP_SUMMARY"
 
   publish-tested-rc4-windows-linux:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Split RC 4 workflows and publish verified platform packages')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision')
     runs-on: ubuntu-24.04
     concurrency:
       group: zexora-release-v3.0.0-rc.4
@@ -331,12 +347,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: v3.0.0-rc.4
-      TARGET: '3f9c5d3141835612a88822f5a46a31907233f43a'
+      TARGET: ${{ github.sha }}
+      SOURCE_SHA: '3f9c5d3141835612a88822f5a46a31907233f43a'
     steps:
       - name: Verify previous successful Windows and Linux jobs
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47353151129" --jq .head_sha)" = "$TARGET"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47353151129" --jq .head_sha)" = "$SOURCE_SHA"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/47353151129/jobs?per_page=100" > jobs.json
           python -c 'import json; j={x["name"]:x["conclusion"] for x in json.load(open("jobs.json"))["jobs"]}; assert j["build (windows-2022, Windows-x64, amd64)"]=="success" and j["build (ubuntu-24.04, Linux-x64)"]=="success"'
           for item in '15852851112:Zexora-RC4-packages-Windows-x64' '15852687417:Zexora-RC4-packages-Linux-x64'; do
@@ -366,15 +383,31 @@ jobs:
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
           files+=(SHA256SUMS.txt)
+          # Recovered packages were built from the original RC4 source. The
+          # publication commit may differ only in workflow files and README.
+          SOURCE_SHA="${SOURCE_SHA:-$TARGET}"
+          if [ "$SOURCE_SHA" != "$TARGET" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...$TARGET" > ../source-compare.json
+            python -c 'import json; c=json.load(open("../source-compare.json")); assert c["status"]=="ahead" and set(f["filename"] for f in c["files"]) <= {".github/workflows/zexora-alpha.yml",".github/workflows/zexora-macos.yml","README.md"}, "Source differs from tested revision"'
+          fi
+          verify_tag() {
+            local sha
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)"
+            if [ "$sha" != "$TARGET" ] && [ "$sha" != "$SOURCE_SHA" ]; then
+              echo "::error::Existing release tag does not point to an approved source revision."
+              return 1
+            fi
+          }
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+            verify_tag
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)" = true
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .draft)" = false
           else
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
-              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+              verify_tag
             fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 4" --notes "Platform packages are published independently after successful CI. See assets for currently available platforms."
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Zexora 3.0.0 RC 4" --notes "Platform packages are published independently after successful CI. See assets for currently available platforms." "${files[@]}"
+            verify_tag
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../before.json
           for file in "${files[@]}"; do
@@ -390,7 +423,7 @@ jobs:
           done
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../after.json
           python - <<'PY'
-          import json
+          import json, os
           before=json.load(open("../before.json"))
           after=json.load(open("../after.json"))
           old={a["name"]:(a["id"],a["digest"]) for a in before["assets"]}
@@ -404,7 +437,7 @@ jobs:
           }
           for label, files in groups.items():
               notes.append("- "+label+": "+("available" if all(n in new for n in files) else "pending successful CI and publication"))
-          notes += ["", "Hardened account storage, SHA256-verified backup and migration copies, bounded log analysis and stricter update checks. Horizon and AI Builder are excluded. Microsoft Client ID is configured; actual sign-in, ownership and Mac gameplay are unverified. Windows and Linux packages are unsigned; macOS is ad-hoc signed, not notarized. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Back up worlds before testing. No unattended updates."]
+          notes += ["", "Tested application source: " + os.environ.get("SOURCE_SHA",os.environ["TARGET"]), "Hardened account storage, SHA256-verified backup and migration copies, bounded log analysis and stricter update checks. Horizon and AI Builder are excluded. Microsoft Client ID is configured; actual sign-in, ownership and Mac gameplay are unverified. Windows and Linux packages are unsigned; macOS is ad-hoc signed, not notarized. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Back up worlds before testing. No unattended updates."]
           open("../notes.md","w").write("\n".join(notes)+"\n")
           PY
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md

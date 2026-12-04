@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || github.event.head_commit.message == 'Split RC 4 workflows and publish verified platform packages'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision'
     strategy:
       fail-fast: false
       matrix:
@@ -32,12 +32,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.head_commit.message == 'Split RC 4 workflows and publish verified platform packages' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
+          ref: ${{ github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
           submodules: recursive
           persist-credentials: false
       - name: Verify source revision
         env:
-          EXPECTED_SHA: ${{ github.event.head_commit.message == 'Split RC 4 workflows and publish verified platform packages' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
+          EXPECTED_SHA: ${{ github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Select macOS Xcode
         if: runner.os == 'macOS'
@@ -250,7 +250,7 @@ jobs:
           if-no-files-found: error
 
   publish-macos:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || github.event.head_commit.message == 'Split RC 4 workflows and publish verified platform packages')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision')
     needs: build
     runs-on: ubuntu-24.04
     concurrency:
@@ -262,7 +262,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: v3.0.0-rc.4
-      TARGET: ${{ github.event.head_commit.message == 'Split RC 4 workflows and publish verified platform packages' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
+      TARGET: ${{ github.sha }}
+      SOURCE_SHA: ${{ github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -276,15 +277,31 @@ jobs:
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS-macOS.txt
           files+=(SHA256SUMS-macOS.txt)
+          # Recovered packages were built from the original RC4 source. The
+          # publication commit may differ only in workflow files and README.
+          SOURCE_SHA="${SOURCE_SHA:-$TARGET}"
+          if [ "$SOURCE_SHA" != "$TARGET" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...$TARGET" > ../source-compare.json
+            python -c 'import json; c=json.load(open("../source-compare.json")); assert c["status"]=="ahead" and set(f["filename"] for f in c["files"]) <= {".github/workflows/zexora-alpha.yml",".github/workflows/zexora-macos.yml","README.md"}, "Source differs from tested revision"'
+          fi
+          verify_tag() {
+            local sha
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)"
+            if [ "$sha" != "$TARGET" ] && [ "$sha" != "$SOURCE_SHA" ]; then
+              echo "::error::Existing release tag does not point to an approved source revision."
+              return 1
+            fi
+          }
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+            verify_tag
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)" = true
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .draft)" = false
           else
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
-              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$TARGET"
+              verify_tag
             fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "Zexora 3.0.0 RC 4" --notes "Platform packages are published independently after successful CI. See assets for currently available platforms."
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Zexora 3.0.0 RC 4" --notes "Platform packages are published independently after successful CI. See assets for currently available platforms." "${files[@]}"
+            verify_tag
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../before.json
           for file in "${files[@]}"; do
@@ -300,7 +317,7 @@ jobs:
           done
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../after.json
           python - <<'PY'
-          import json
+          import json, os
           before=json.load(open("../before.json"))
           after=json.load(open("../after.json"))
           old={a["name"]:(a["id"],a["digest"]) for a in before["assets"]}
@@ -314,7 +331,7 @@ jobs:
           }
           for label, files in groups.items():
               notes.append("- "+label+": "+("available" if all(n in new for n in files) else "pending successful CI and publication"))
-          notes += ["", "Hardened account storage, SHA256-verified backup and migration copies, bounded log analysis and stricter update checks. Horizon and AI Builder are excluded. Microsoft Client ID is configured; actual sign-in, ownership and Mac gameplay are unverified. Windows and Linux packages are unsigned; macOS is ad-hoc signed, not notarized. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Back up worlds before testing. No unattended updates."]
+          notes += ["", "Tested application source: " + os.environ.get("SOURCE_SHA",os.environ["TARGET"]), "Hardened account storage, SHA256-verified backup and migration copies, bounded log analysis and stricter update checks. Horizon and AI Builder are excluded. Microsoft Client ID is configured; actual sign-in, ownership and Mac gameplay are unverified. Windows and Linux packages are unsigned; macOS is ad-hoc signed, not notarized. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Back up worlds before testing. No unattended updates."]
           open("../notes.md","w").write("\n".join(notes)+"\n")
           PY
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
