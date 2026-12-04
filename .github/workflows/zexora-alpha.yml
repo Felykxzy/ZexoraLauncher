@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name != 'push' || (github.event.head_commit.message != 'Fix RC 4 release publication from current workflow revision' && github.event.head_commit.message != 'Retry RC 4 macOS on macos-26')
+    if: github.event_name != 'push' || (github.event.head_commit.message != 'Fix RC 4 release publication from current workflow revision' && github.event.head_commit.message != 'Retry RC 4 macOS on macos-26' && github.event.head_commit.message != 'Retry RC 4 universal macOS on Intel runner')
     strategy:
       fail-fast: false
       matrix:
