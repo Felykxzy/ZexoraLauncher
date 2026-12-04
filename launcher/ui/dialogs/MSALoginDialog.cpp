@@ -205,11 +205,9 @@ void MSALoginDialog::authorizeWithBrowserWithExtra(QString url, QString code, [[
     ui->stackedWidget->updateGeometry();
     this->adjustSize();
 
-    const auto displayUrl = url;
-    if (url == "https://www.microsoft.com/link" && !code.isEmpty()) {
-        url += QString("?otc=%1").arg(code);
-    }
-    const auto linkString = QString("<a href=\"%1\">%2</a>").arg(url, displayUrl);
+    // Use Microsoft's verification URI without injecting the one-time code.
+    // Users enter the displayed code in the browser; both link and QR use the same URI.
+    const auto linkString = QString("<a href=\"%1\">%2</a>").arg(url.toHtmlEscaped(), url.toHtmlEscaped());
     ui->code->setText(code);
 
     auto size = QSize(150, 150);

@@ -10,16 +10,30 @@ runs:
   using: composite
 
   steps:
-    - name: Install dependencies
+    - name: Install only missing build dependencies
       shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_UPGRADE: "1"
       run: |
-        brew update
-        brew install ninja extra-cmake-modules temurin@17 mono
+        set -euo pipefail
+        if ! command -v ninja >/dev/null; then brew install ninja; fi
+        if ! brew list --versions extra-cmake-modules >/dev/null 2>&1; then brew install extra-cmake-modules; fi
+        if [[ -z "${JAVA_HOME:-}" ]] || ! "$JAVA_HOME/bin/java" -version 2>&1 | grep -q 'version "17\.'; then
+          if ! /usr/libexec/java_home -v 17 >/dev/null 2>&1; then brew install --cask temurin@17; fi
+          echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
+        fi
+        ninja --version
+        cmake --version
 
-    - name: Set JAVA_HOME
+    - name: Install Mono for debug cache only
+      if: ${{ inputs.build-type == 'Debug' }}
       shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_UPGRADE: "1"
       run: |
-        echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
+        if ! command -v mono >/dev/null; then brew install mono; fi
 
     - name: Setup vcpkg cache
       if: ${{ inputs.build-type == 'Debug' }}
