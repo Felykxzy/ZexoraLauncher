@@ -11,12 +11,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || (github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' || github.event.head_commit.message == 'Retry RC 4 macOS on macos-26')
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-26
             artifact: macOS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -32,16 +32,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
+          ref: ${{ (github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' || github.event.head_commit.message == 'Retry RC 4 macOS on macos-26') && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
           submodules: recursive
           persist-credentials: false
       - name: Verify source revision
         env:
-          EXPECTED_SHA: ${{ github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
+          EXPECTED_SHA: ${{ (github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' || github.event.head_commit.message == 'Retry RC 4 macOS on macos-26') && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Select macOS Xcode
         if: runner.os == 'macOS'
         run: |
+          uname -m
+          sw_vers
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
       - name: Set up Java
@@ -250,7 +252,7 @@ jobs:
           if-no-files-found: error
 
   publish-macos:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.0.0 RC 4 after successful CI' || (github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' || github.event.head_commit.message == 'Retry RC 4 macOS on macos-26'))
     needs: build
     runs-on: ubuntu-24.04
     concurrency:
@@ -262,8 +264,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: v3.0.0-rc.4
-      TARGET: ${{ github.sha }}
-      SOURCE_SHA: ${{ github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
+      TARGET: 8cfee85de4bbf8dfce0d1d8e9e230ff1c6956880
+      SOURCE_SHA: ${{ (github.event.head_commit.message == 'Fix RC 4 release publication from current workflow revision' || github.event.head_commit.message == 'Retry RC 4 macOS on macos-26') && '3f9c5d3141835612a88822f5a46a31907233f43a' || github.sha }}
     steps:
       - uses: actions/download-artifact@v4
         with:
