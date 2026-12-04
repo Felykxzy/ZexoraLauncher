@@ -1,4 +1,4 @@
-name: Zexora Alpha — build and test
+name: Zexora Stable — build and test
 on:
   push:
     branches: [develop, prepare/stable]
@@ -20,6 +20,8 @@ jobs:
           - os: windows-2022
             artifact: Windows-x64
             vcvars: amd64
+          - os: macos-26-intel
+            artifact: macOS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -34,8 +36,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.sha }}
           submodules: recursive
           persist-credentials: false
+      - name: Verify source revision
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Select macOS Xcode
         if: runner.os == 'macOS'
         run: |
@@ -121,7 +128,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC5-AutoTest
+          name: Zexora-Stable-AutoTest
           path: autotest-report/
           if-no-files-found: warn
       - name: Native Russian UI AutoTest
@@ -133,7 +140,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC5-AutoTest-RU
+          name: Zexora-Stable-AutoTest-RU
           path: autotest-ru-report/
           if-no-files-found: warn
       - name: Native Ukrainian UI AutoTest
@@ -145,7 +152,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC5-AutoTest-UK
+          name: Zexora-Stable-AutoTest-UK
           path: autotest-uk-report/
           if-no-files-found: warn
       - name: Summarize measured UI startup and memory
@@ -169,7 +176,7 @@ jobs:
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.0.0-rc.5-${{ matrix.artifact }}
+          name: Zexora-3.0.0-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -191,7 +198,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC5-GameTest
+          name: Zexora-Stable-GameTest
           path: gametest-report/
           if-no-files-found: warn
       - name: Summarize GameTest
@@ -236,9 +243,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-rc.5-macOS.dmg
-          hdiutil verify packages/ZexoraLauncher-3.0.0-rc.5-macOS.dmg
-          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-rc.5-macOS.zip
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-macOS.dmg
+          hdiutil verify packages/ZexoraLauncher-3.0.0-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-macOS.zip
       - name: Rebuild production Linux binary without CI hooks
         if: runner.os == 'Linux'
         run: |
@@ -259,45 +266,48 @@ jobs:
           ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
           ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
           mv install-appdir/sharun install-appdir/AppRun
-          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-rc.5-Linux-x86_64.AppImage
+          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-Linux-x86_64.AppImage
           chmod +x packages/*.AppImage
-          tar -czf packages/ZexoraLauncher-3.0.0-rc.5-Linux-x86_64.tar.gz -C install-appdir .
+          tar -czf packages/ZexoraLauncher-3.0.0-Linux-x86_64.tar.gz -C install-appdir .
       - name: Upload distribution packages
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-RC5-packages-${{ matrix.artifact }}
+          name: Zexora-Stable-packages-${{ matrix.artifact }}
           overwrite: true
           path: packages/
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.0.0 RC 5 after successful CI')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.0.0 Stable after successful CI')
     needs: build
     runs-on: ubuntu-24.04
     concurrency:
-      group: zexora-release-v3.0.0-rc.5
+      group: zexora-release-v3.0.0
       cancel-in-progress: false
     permissions:
       contents: write
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v3.0.0-rc.5
+      TAG: v3.0.0
       TARGET: ${{ github.sha }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Zexora-RC5-packages-*
+          pattern: Zexora-Stable-packages-*
           merge-multiple: true
           path: release
-      - name: Publish verified Windows/Linux assets in shared release
+      - name: Publish verified packages only after all three platforms pass
         run: |
           set -euo pipefail
           cd release
-          files=(ZexoraLauncher-3.0.0-rc.5-Windows-x64-Setup.exe ZexoraLauncher-3.0.0-rc.5-Windows-x64.zip ZexoraLauncher-3.0.0-rc.5-Linux-x86_64.AppImage ZexoraLauncher-3.0.0-rc.5-Linux-x86_64.tar.gz)
+          files=(ZexoraLauncher-3.0.0-Windows-x64-Setup.exe ZexoraLauncher-3.0.0-Windows-x64.zip ZexoraLauncher-3.0.0-Linux-x86_64.AppImage ZexoraLauncher-3.0.0-Linux-x86_64.tar.gz)
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          files+=(SHA256SUMS.txt)
+          mac=(ZexoraLauncher-3.0.0-macOS.dmg ZexoraLauncher-3.0.0-macOS.zip)
+          for file in "${mac[@]}"; do test -s "$file"; done
+          sha256sum "${mac[@]}" > SHA256SUMS-macOS.txt
+          files+=("${mac[@]}" SHA256SUMS.txt SHA256SUMS-macOS.txt)
           SOURCE_SHA="$TARGET"
           verify_tag() {
             local sha
@@ -309,13 +319,13 @@ jobs:
           }
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             verify_tag
-            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)" = true
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)" = false
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .draft)" = false
           else
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
               verify_tag
             fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Zexora 3.0.0 RC 5" --notes "Platform packages are published independently after successful CI. See assets for currently available platforms." "${files[@]}"
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Zexora 3.0.0 Stable" --notes "All three platform builds and automated checks passed on the same source revision. Windows manual tests including Discord were reported successful on the preceding candidate. Real macOS gameplay has not been verified. Windows/Linux unsigned; macOS ad-hoc signed, not notarized. User data is preserved on uninstall." "${files[@]}"
             verify_tag
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../before.json
@@ -338,15 +348,16 @@ jobs:
           old={a["name"]:(a["id"],a["digest"]) for a in before["assets"]}
           new={a["name"]:(a["id"],a["digest"]) for a in after["assets"]}
           assert all(new.get(n)==v for n,v in old.items()), "Existing assets changed"
-          notes=["Zexora 3.0.0 RC 5 — Final Candidate", "", "Platform availability (verified CI):"]
+          notes=["Zexora 3.0.0 Stable", "", "Platform availability (verified CI):"]
           groups={
-              "Windows x64": ["ZexoraLauncher-3.0.0-rc.5-Windows-x64-Setup.exe","ZexoraLauncher-3.0.0-rc.5-Windows-x64.zip","SHA256SUMS.txt"],
-              "Linux x64": ["ZexoraLauncher-3.0.0-rc.5-Linux-x86_64.AppImage","ZexoraLauncher-3.0.0-rc.5-Linux-x86_64.tar.gz","SHA256SUMS.txt"],
-              "macOS universal (Intel and Apple Silicon)": ["ZexoraLauncher-3.0.0-rc.5-macOS.dmg","ZexoraLauncher-3.0.0-rc.5-macOS.zip","SHA256SUMS-macOS.txt"],
+              "Windows x64": ["ZexoraLauncher-3.0.0-Windows-x64-Setup.exe","ZexoraLauncher-3.0.0-Windows-x64.zip","SHA256SUMS.txt"],
+              "Linux x64": ["ZexoraLauncher-3.0.0-Linux-x86_64.AppImage","ZexoraLauncher-3.0.0-Linux-x86_64.tar.gz","SHA256SUMS.txt"],
+              "macOS universal (Intel and Apple Silicon)": ["ZexoraLauncher-3.0.0-macOS.dmg","ZexoraLauncher-3.0.0-macOS.zip","SHA256SUMS-macOS.txt"],
           }
           for label, files in groups.items():
-              notes.append("- "+label+": "+("available" if all(n in new for n in files) else "pending successful CI and publication"))
-          notes += ["", "Tested application source: " + os.environ.get("SOURCE_SHA",os.environ["TARGET"]), "Windows desktop shortcut and uninstall cleanup; Microsoft device login now opens the plain verification URL without embedding the one-time code; streamlined macOS dependency setup. Account-file hardening, SHA256-verified backup/migration, and local Doctor retained. Horizon and AI Builder excluded. A user reported successful Microsoft sign-in on RC4; RC5 sign-in and real Mac gameplay are not independently verified. Windows/Linux unsigned; macOS ad-hoc signed, not notarized. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Back up worlds before testing. No unattended updates."]
+              assert all(n in new for n in files), "Missing platform assets: "+label
+              notes.append("- "+label+": available")
+          notes += ["", "Tested application source: " + os.environ.get("SOURCE_SHA",os.environ["TARGET"]), "Native opt-in Discord Rich Presence (Minecraft version, loader and elapsed time), initial library layout refresh, Microsoft device login, desktop shortcut, local Doctor, verified backup and migration. Windows manual candidate tests including Discord, account persistence, and installation were reported successful by the maintainer. All three platform CI builds are required before publication. Real macOS gameplay and independent security audit are not verified. Windows/Linux unsigned; macOS ad-hoc signed, not notarized. Default uninstall preserves user data; full data removal is deferred. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Horizon and AI Builder remain experimental and excluded. Back up worlds before updating. No unattended updates."]
           open("../notes.md","w").write("\n".join(notes)+"\n")
           PY
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
