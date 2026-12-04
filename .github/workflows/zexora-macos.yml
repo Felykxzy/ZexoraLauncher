@@ -1,7 +1,7 @@
 name: Zexora macOS — experimental qualification
 on:
   push:
-    branches: [develop]
+    branches: [develop, fix/macos-rc3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 3 after successful CI'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/fix/macos-rc3' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 3 after successful CI'
     strategy:
       fail-fast: false
       matrix:
@@ -37,7 +37,6 @@ jobs:
       - name: Select macOS Xcode
         if: runner.os == 'macOS'
         run: |
-          xcodebuild -version
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
       - name: Set up Java
@@ -206,7 +205,10 @@ jobs:
         run: |
           mkdir -p packages dmg-root
           app="alpha-install/ZexoraLauncher.app"
-          lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/zexoralauncher"
+          binary="$app/Contents/MacOS/zexoralauncher"
+          test -f "$binary"
+          lipo -info "$binary"
+          lipo "$binary" -verify_arch x86_64 arm64
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
