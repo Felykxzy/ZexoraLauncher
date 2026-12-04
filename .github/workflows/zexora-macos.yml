@@ -1,7 +1,7 @@
 name: Zexora macOS — experimental qualification
 on:
   push:
-    branches: [develop]
+    branches: [develop, fix/macos-rc3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 3 after successful CI'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/fix/macos-rc3' || github.event.head_commit.message == 'Release Zexora 3.0.0 RC 3 after successful CI'
     strategy:
       fail-fast: false
       matrix:
@@ -37,7 +37,6 @@ jobs:
       - name: Select macOS Xcode
         if: runner.os == 'macOS'
         run: |
-          xcodebuild -version
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
       - name: Set up Java
@@ -206,7 +205,10 @@ jobs:
         run: |
           mkdir -p packages dmg-root
           app="alpha-install/ZexoraLauncher.app"
-          lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/zexoralauncher"
+          binary="$app/Contents/MacOS/zexoralauncher"
+          test -f "$binary"
+          lipo -info "$binary"
+          lipo "$binary" -verify_arch x86_64 arm64
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
@@ -244,3 +246,62 @@ jobs:
           overwrite: true
           path: packages/
           if-no-files-found: error
+
+  publish-verified-rc3-macos:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.head_commit.message == 'Publish verified macOS packages for Zexora RC 3'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v3.0.0-rc.3
+      RUN_ID: '47326138643'
+      SOURCE_SHA: '75c54aeb7fa45f295fb6e09f984ee5aa52eb0f85'
+      RELEASE_SHA: '6673092fe5a0b8bc44cfca9ac1ceee1bdcf63201'
+      ARTIFACT_ID: '15837564547'
+      ARTIFACT_NAME: Zexora-RC3-packages-macOS
+    steps:
+      - name: Verify provenance of successful macOS build
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" --jq .name)" = "$ARTIFACT_NAME"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" --jq .workflow_run.id)" = "$RUN_ID"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" --jq .expired)" = false
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$RELEASE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/compare/$RELEASE_SHA...$SOURCE_SHA" > comparison.json
+          python -c 'import json; c=json.load(open("comparison.json")); assert c["status"]=="ahead" and c["ahead_by"]==1 and [f["filename"] for f in c["files"]]==[".github/workflows/zexora-macos.yml"], "Unexpected source changes"'
+      - name: Download verified build packages
+        uses: actions/download-artifact@v4
+        with:
+          name: Zexora-RC3-packages-macOS
+          run-id: 47326138643
+          github-token: ${{ github.token }}
+          path: mac-packages
+      - name: Append macOS assets without replacing existing packages
+        run: |
+          set -euo pipefail
+          cd mac-packages
+          dmg=ZexoraLauncher-3.0.0-rc.3-macOS.dmg
+          zip=ZexoraLauncher-3.0.0-rc.3-macOS.zip
+          test -s "$dmg" && test -s "$zip"
+          sha256sum "$dmg" "$zip" > SHA256SUMS-macOS.txt
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../release-before.json
+          python -c 'import json; r=json.load(open("../release-before.json")); assert r["prerelease"] and not r["draft"]; a={x["name"] for x in r["assets"]}; assert {"SHA256SUMS.txt","ZexoraLauncher-3.0.0-rc.3-Windows-x64-Setup.exe","ZexoraLauncher-3.0.0-rc.3-Windows-x64.zip","ZexoraLauncher-3.0.0-rc.3-Linux-x86_64.AppImage","ZexoraLauncher-3.0.0-rc.3-Linux-x86_64.tar.gz"}<=a'
+          for file in "$dmg" "$zip" SHA256SUMS-macOS.txt; do
+            expected="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            actual="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$file\") | .digest")"
+            if [ -z "$actual" ]; then
+              gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY"
+            elif [ "$actual" != "$expected" ]; then
+              echo "::error::Existing asset differs: $file. Refusing overwrite."
+              exit 1
+            fi
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$file\") | .digest")" = "$expected"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../release-after.json
+          python -c 'import json; b=json.load(open("../release-before.json")); a=json.load(open("../release-after.json")); before={x["name"]:(x["id"],x["digest"]) for x in b["assets"]}; after={x["name"]:(x["id"],x["digest"]) for x in a["assets"]}; assert all(after.get(k)==v for k,v in before.items()); notes=a["body"].replace("macOS qualification is separate; no macOS package included.","macOS universal (Intel and Apple Silicon) DMG and ZIP are now included. The app is ad-hoc signed, not Apple-notarized; native gameplay and Microsoft login on macOS remain unverified. Verify Mac downloads using SHA256SUMS-macOS.txt; the original SHA256SUMS.txt covers Windows/Linux."); open("../notes.md","w").write(notes)'
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
+          echo "Verified macOS DMG and ZIP appended; existing assets unchanged." >> "$GITHUB_STEP_SUMMARY"

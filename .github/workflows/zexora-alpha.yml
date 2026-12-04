@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: github.event_name != 'push' || github.event.head_commit.message != 'Publish verified macOS packages for Zexora RC 3'
     strategy:
       fail-fast: false
       matrix:
@@ -212,7 +213,7 @@ jobs:
         run: |
           mkdir -p packages dmg-root
           app="alpha-install/ZexoraLauncher.app"
-          lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/zexoralauncher"
+          lipo "$app/Contents/MacOS/zexoralauncher" -verify_arch x86_64 arm64
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
