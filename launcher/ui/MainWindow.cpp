@@ -66,6 +66,7 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QMouseEvent>
 #include <QSettings>
 #include <QVBoxLayout>
 #include <QHeaderView>
@@ -147,6 +148,25 @@
 #include "MMCTime.h"
 
 namespace {
+class HorizonLibraryLabel final : public QLabel {
+   public:
+    HorizonLibraryLabel(QPushButton* playButton, QWidget* parent) : QLabel(parent), m_playButton(playButton) {}
+
+   protected:
+    void mouseDoubleClickEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton && m_playButton->isVisible()) {
+            m_playButton->click();
+            event->accept();
+            return;
+        }
+        QLabel::mouseDoubleClickEvent(event);
+    }
+
+   private:
+    QPushButton* m_playButton;
+};
+
 QString profileInUseFilter(const QString& profile, bool used)
 {
     if (used) {
@@ -454,9 +474,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         auto* horizonCard = new QWidget(ui->centralWidget);
         auto* horizonLayout = new QHBoxLayout(horizonCard);
         horizonLayout->setContentsMargins(0, 0, 0, 0);
-        auto* horizonName = new QLabel(horizonCard);
-        horizonName->setTextFormat(Qt::PlainText);
         auto* horizonPlay = new QPushButton(zexoraText("Play", "Играть", "Грати"), horizonCard);
+        auto* horizonName = new HorizonLibraryLabel(horizonPlay, horizonCard);
+        horizonName->setTextFormat(Qt::PlainText);
         auto* horizonConfigure = new QPushButton(zexoraText("Link Horizon", "Добавить Horizon", "Додати Horizon"), horizonCard);
         horizonLayout->addWidget(horizonName, 1);
         horizonLayout->addWidget(horizonPlay);
