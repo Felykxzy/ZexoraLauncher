@@ -14,9 +14,22 @@
 inline bool zexoraHorizonOverlap(const QString& a, const QString& b)
 {
     auto normalize = [](const QString& path) {
-        auto resolved = QFileInfo(path).canonicalFilePath();
-        if (resolved.isEmpty())
-            resolved = QDir(path).absolutePath();
+        QFileInfo ancestor(QFileInfo(path).absoluteFilePath());
+        QStringList missing;
+        QString resolved = ancestor.canonicalFilePath();
+        // A future directory can still have an existing parent reached through a symlink.
+        while (resolved.isEmpty()) {
+            const QString parent = ancestor.absolutePath();
+            if (parent == ancestor.absoluteFilePath()) {
+                resolved = parent;
+                break;
+            }
+            missing.prepend(ancestor.fileName());
+            ancestor.setFile(parent);
+            resolved = ancestor.canonicalFilePath();
+        }
+        for (const auto& component : missing)
+            resolved = QDir(resolved).filePath(component);
         resolved = QDir::cleanPath(QDir::fromNativeSeparators(resolved));
         if (resolved.endsWith('/') && resolved.size() > 1)
             resolved.chop(1);
