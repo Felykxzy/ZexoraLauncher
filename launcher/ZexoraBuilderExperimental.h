@@ -19,9 +19,31 @@
 inline bool zexoraRunTool(QWidget* parent, const QString& script, const QStringList& args,
                           const QByteArray& input, QString& output)
 {
-    auto python = QStandardPaths::findExecutable(QStringLiteral("python3"));
-    if (python.isEmpty())
-        python = QStandardPaths::findExecutable(QStringLiteral("python"));
+    QString python;
+    bool usePythonLauncher = false;
+    for (const auto& name : {QStringLiteral("python3"), QStringLiteral("python"), QStringLiteral("py")}) {
+        const auto candidate = QStandardPaths::findExecutable(name);
+        if (candidate.isEmpty())
+            continue;
+        QProcess probe;
+        auto arguments = QStringList{QStringLiteral("-I"), QStringLiteral("--version")};
+        if (name == QStringLiteral("py"))
+            arguments.prepend(QStringLiteral("-3"));
+        probe.start(candidate, arguments);
+        if (!probe.waitForFinished(1500)) {
+            if (probe.state() != QProcess::NotRunning) {
+                probe.kill();
+                probe.waitForFinished(250);
+            }
+            continue;
+        }
+        if (probe.exitStatus() == QProcess::NormalExit && probe.exitCode() == 0
+            && (probe.readAllStandardOutput() + probe.readAllStandardError()).startsWith("Python 3.")) {
+            python = candidate;
+            usePythonLauncher = name == QStringLiteral("py");
+            break;
+        }
+    }
     if (python.isEmpty()) {
         QMessageBox::warning(parent, QStringLiteral("Zexora"),
             zexoraText("Python 3 is required for this tool.", "Для этого инструмента нужен Python 3.", "Для цього інструмента потрібен Python 3."));
@@ -65,7 +87,10 @@ inline bool zexoraRunTool(QWidget* parent, const QString& script, const QStringL
     for (const auto& key : {"OPENROUTER_API_KEY", "OPENAI_API_KEY", "ZEXORA_SHARED_AI_URL", "ZEXORA_GATEWAY_SECRET"}) env.remove(QString::fromLatin1(key));
     process.setProcessEnvironment(env);
     process.setWorkingDirectory(temp.path());
-    process.start(python, QStringList{QStringLiteral("-I"), path} + args);
+    auto arguments = QStringList{QStringLiteral("-I"), path};
+    if (usePythonLauncher)
+        arguments.prepend(QStringLiteral("-3"));
+    process.start(python, arguments + args);
     timeout.start(300000);
     progress.show();
     if (process.state() != QProcess::NotRunning)

@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -47,10 +48,12 @@ inline bool zexoraHorizonOverlap(const QString& a, const QString& b)
 inline QProcessEnvironment zexoraHorizonEnvironment(const QString& root)
 {
     auto env = QProcessEnvironment::systemEnvironment();
-    const QDir dir(root);
-    env.insert(QStringLiteral("HORIZON_LAUNCHER_HOME"), dir.filePath("launcher"));
-    env.insert(QStringLiteral("HORIZON_HOME"), dir.filePath("game"));
-    env.insert(QStringLiteral("HORIZON_LAUNCHER_LOCATION_FILE"), dir.filePath("location.json"));
+    if (!root.isEmpty()) {
+        const QDir dir(root);
+        env.insert(QStringLiteral("HORIZON_LAUNCHER_HOME"), dir.filePath("launcher"));
+        env.insert(QStringLiteral("HORIZON_HOME"), dir.filePath("game"));
+        env.insert(QStringLiteral("HORIZON_LAUNCHER_LOCATION_FILE"), dir.filePath("location.json"));
+    }
     // Do not forward configured Zexora AI credentials or common API secrets.
     for (const auto& key : {QStringLiteral("OPENROUTER_API_KEY"), QStringLiteral("OPENAI_API_KEY"),
                            QStringLiteral("ZEXORA_SHARED_AI_URL"), QStringLiteral("ZEXORA_GATEWAY_SECRET")})
@@ -118,26 +121,39 @@ inline void zexoraHorizonOpen(QWidget* parent, const QStringList& javaDirs)
             return;
         }
     }
-    if (!zexoraHorizonPrepareRoot(root, javaDirs.first(), error)) {
+    bool ok = false;
+    const auto configure = zexoraText("Open Horizon setup / sign in", "Открыть настройки / вход Horizon", "Відкрити налаштування / вхід Horizon");
+    const auto play = zexoraText("Play an installed Horizon instance", "Запустить установленную сборку Horizon", "Запустити встановлену збірку Horizon");
+    const auto mode = QInputDialog::getItem(parent, title, zexoraText("Choose action", "Выберите действие", "Виберіть дію"),
+        {configure, play}, 0, false, &ok);
+    if (!ok)
+        return;
+
+    QStringList arguments;
+    const bool installed = mode == play;
+    if (installed) {
+        const auto instance = QInputDialog::getText(parent, title,
+            zexoraText("Exact name or ID of your Rust instance in Horizon Launcher",
+                       "Точное имя или ID Rust-сборки в Horizon Launcher",
+                       "Точна назва або ID Rust-збірки в Horizon Launcher"),
+            QLineEdit::Normal, QStringLiteral("Horizon"), &ok).trimmed();
+        if (!ok || instance.isEmpty())
+            return;
+        arguments = {QStringLiteral("play"), QStringLiteral("--instance=") + instance};
+    }
+
+    if (!installed && !zexoraHorizonPrepareRoot(root, javaDirs.first(), error)) {
         QMessageBox box(QMessageBox::Warning, title, error, QMessageBox::Ok, parent);
         box.setTextFormat(Qt::PlainText);
         box.exec();
         return;
     }
 
-    bool ok = false;
-    const auto configure = zexoraText("Open Horizon setup / sign in", "Открыть настройки / вход Horizon", "Відкрити налаштування / вхід Horizon");
-    const auto play = zexoraText("Play (already set up)", "Играть (уже настроено)", "Грати (вже налаштовано)");
-    const auto mode = QInputDialog::getItem(parent, title, zexoraText("Choose action", "Выберите действие", "Виберіть дію"),
-        {configure, play}, 0, false, &ok);
-    if (!ok)
-        return;
-
     QProcess process;
     process.setProgram(executable.absoluteFilePath());
-    process.setArguments(mode == play ? QStringList{QStringLiteral("play")} : QStringList{});
-    process.setProcessEnvironment(zexoraHorizonEnvironment(root));
-    process.setWorkingDirectory(QDir(root).absolutePath());
+    process.setArguments(arguments);
+    process.setProcessEnvironment(zexoraHorizonEnvironment(installed ? QString() : root));
+    process.setWorkingDirectory(installed ? executable.absolutePath() : QDir(root).absolutePath());
     // Never expose game/account logs in Zexora's ordinary Java log stream.
     process.setStandardOutputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());

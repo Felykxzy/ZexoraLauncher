@@ -1,7 +1,7 @@
-name: Zexora Experimental Alpha 1 — build and test
+name: Zexora Experimental Alpha 2 — build and test
 on:
   push:
-    branches: [experimental/3.1.0-alpha.1]
+    branches: [experimental/3.1.0-alpha.2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -128,7 +128,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha1-AutoTest
+          name: Zexora-Alpha2-AutoTest
           path: autotest-report/
           if-no-files-found: warn
       - name: Native Russian UI AutoTest
@@ -140,7 +140,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha1-AutoTest-RU
+          name: Zexora-Alpha2-AutoTest-RU
           path: autotest-ru-report/
           if-no-files-found: warn
       - name: Native Ukrainian UI AutoTest
@@ -152,7 +152,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha1-AutoTest-UK
+          name: Zexora-Alpha2-AutoTest-UK
           path: autotest-uk-report/
           if-no-files-found: warn
       - name: Summarize measured UI startup and memory
@@ -178,7 +178,7 @@ jobs:
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.1.0-alpha.1-${{ matrix.artifact }}
+          name: Zexora-3.1.0-alpha.2-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -200,7 +200,7 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha1-GameTest
+          name: Zexora-Alpha2-GameTest
           path: gametest-report/
           if-no-files-found: warn
       - name: Summarize GameTest
@@ -224,9 +224,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zexora Experimental Alpha 1" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.1.0-alpha.1-macOS.dmg
-          hdiutil verify packages/ZexoraLauncher-3.1.0-alpha.1-macOS.dmg
-          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.1.0-alpha.1-macOS.zip
+          hdiutil create -volname "Zexora Experimental Alpha 2" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.1.0-alpha.2-macOS.dmg
+          hdiutil verify packages/ZexoraLauncher-3.1.0-alpha.2-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.1.0-alpha.2-macOS.zip
       - name: Rebuild production Linux binary without CI hooks
         if: runner.os == 'Linux'
         run: |
@@ -247,13 +247,13 @@ jobs:
           ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
           ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
           mv install-appdir/sharun install-appdir/AppRun
-          mkappimage install-appdir packages/ZexoraLauncher-3.1.0-alpha.1-Linux-x86_64.AppImage
+          mkappimage install-appdir packages/ZexoraLauncher-3.1.0-alpha.2-Linux-x86_64.AppImage
           chmod +x packages/*.AppImage
-          tar -czf packages/ZexoraLauncher-3.1.0-alpha.1-Linux-x86_64.tar.gz -C install-appdir .
+          tar -czf packages/ZexoraLauncher-3.1.0-alpha.2-Linux-x86_64.tar.gz -C install-appdir .
       - name: Upload distribution packages
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Alpha1-packages-${{ matrix.artifact }}
+          name: Zexora-Alpha2-packages-${{ matrix.artifact }}
           overwrite: true
           path: packages/
           if-no-files-found: error

@@ -31,7 +31,7 @@ def main():
             shutil.copy2(sorted(matches)[-1], tree / name)
     files = sorted(p.relative_to(tree) for p in tree.rglob("*") if p.is_file())
     if args.archive_only:
-        with zipfile.ZipFile(out / "ZexoraLauncher-3.1.0-alpha.1-Windows-x64.zip", "x", zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(out / "ZexoraLauncher-3.1.0-alpha.2-Windows-x64.zip", "x", zipfile.ZIP_DEFLATED) as z:
             for f in files:
                 z.write(tree / f, f.as_posix())
         return
