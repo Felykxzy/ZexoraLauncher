@@ -82,6 +82,78 @@ inline bool zexoraHorizonPrepareRoot(const QString& root, const QString& javaIns
     return true;
 }
 
+inline QString zexoraHorizonPickLauncher(QWidget* parent)
+{
+    const auto title = QStringLiteral("Horizon (Experimental)");
+    return QFileDialog::getOpenFileName(parent, title, QString(),
+#ifdef Q_OS_WIN
+        QStringLiteral("Horizon launcher (horizon-launcher.exe)")
+#else
+        QStringLiteral("Horizon launcher (horizon-launcher horizon-launcher*.AppImage)")
+#endif
+    );
+}
+
+inline bool zexoraHorizonValidateLauncher(QWidget* parent, const QString& binary, const QStringList& javaDirs)
+{
+    const auto title = QStringLiteral("Horizon (Experimental)");
+    const QFileInfo executable(binary);
+    const auto name = executable.fileName().toLower();
+    if (!executable.isFile() || !executable.isExecutable() || executable.isSymLink()
+        || (name != "horizon-launcher.exe" && name != "horizon-launcher"
+            && !(name.startsWith("horizon-launcher-") && name.endsWith(".appimage")))
+        || executable.isJunction()) {
+        QMessageBox::warning(parent, title, zexoraText("Select a trusted Horizon launcher outside the Java instances folder.",
+            "Выберите доверенный лаунчер Horizon вне папки Java-сборок.", "Виберіть довірений лаунчер Horizon поза папкою Java-збірок."));
+        return false;
+    }
+
+    for (const auto& java : javaDirs) {
+        if (zexoraHorizonOverlap(executable.absoluteFilePath(), java)) {
+            QMessageBox::warning(parent, title, zexoraText("Choose a launcher outside the Java instances folder.",
+                "Выберите лаунчер вне папки Java-сборок.", "Виберіть лаунчер поза текою збірок Java."));
+            return false;
+        }
+    }
+    return true;
+}
+
+inline QString zexoraHorizonAskInstance(QWidget* parent, const QString& previous)
+{
+    const auto title = QStringLiteral("Horizon (Experimental)");
+    bool ok = false;
+    const auto instance = QInputDialog::getText(parent, title,
+            zexoraText("Exact name or ID of your Rust instance in Horizon Launcher",
+                       "Точное имя или ID Rust-сборки в Horizon Launcher",
+                       "Точна назва або ID Rust-збірки в Horizon Launcher"),
+            QLineEdit::Normal, previous.isEmpty() ? QStringLiteral("Horizon") : previous, &ok).trimmed();
+    return ok ? instance : QString();
+}
+
+inline QStringList zexoraHorizonPlayArguments(const QString& instance)
+{
+    return {QStringLiteral("play"), QStringLiteral("--instance=") + instance};
+}
+
+inline bool zexoraHorizonLaunch(QWidget* parent, const QFileInfo& executable, const QStringList& arguments, const QString& root)
+{
+    const auto title = QStringLiteral("Horizon (Experimental)");
+    QProcess process;
+    process.setProgram(executable.absoluteFilePath());
+    process.setArguments(arguments);
+    process.setProcessEnvironment(zexoraHorizonEnvironment(root));
+    process.setWorkingDirectory(root.isEmpty() ? executable.absolutePath() : QDir(root).absolutePath());
+    // Never expose game/account logs in Zexora's ordinary Java log stream.
+    process.setStandardOutputFile(QProcess::nullDevice());
+    process.setStandardErrorFile(QProcess::nullDevice());
+    if (!process.startDetached()) {
+        QMessageBox::warning(parent, title, zexoraText("Horizon could not start. Java instances are unchanged.",
+            "Не удалось запустить Horizon. Java-сборки не изменены.", "Не вдалося запустити Horizon. Java-збірки не змінено."));
+        return false;
+    }
+    return true;
+}
+
 inline void zexoraHorizonOpen(QWidget* parent, const QStringList& javaDirs)
 {
     const auto title = QStringLiteral("Horizon (Experimental)");
@@ -92,31 +164,16 @@ inline void zexoraHorizonOpen(QWidget* parent, const QStringList& javaDirs)
     if (choice != QMessageBox::Yes)
         return;
 
-    const auto binary = QFileDialog::getOpenFileName(parent, title, QString(),
-#ifdef Q_OS_WIN
-        QStringLiteral("Horizon launcher (horizon-launcher.exe)")
-#else
-        QStringLiteral("Horizon launcher (horizon-launcher horizon-launcher*.AppImage)")
-#endif
-    );
-    if (binary.isEmpty())
+    const auto binary = zexoraHorizonPickLauncher(parent);
+    if (binary.isEmpty() || !zexoraHorizonValidateLauncher(parent, binary, javaDirs))
         return;
     const QFileInfo executable(binary);
-    const auto name = executable.fileName().toLower();
-    if (!executable.isFile() || !executable.isExecutable() || executable.isSymLink()
-        || (name != "horizon-launcher.exe" && name != "horizon-launcher"
-            && !(name.startsWith("horizon-launcher-") && name.endsWith(".appimage")))
-        || executable.isJunction()) {
-        QMessageBox::warning(parent, title, zexoraText("Select a trusted Horizon launcher outside the Java instances folder.",
-            "Выберите доверенный лаунчер Horizon вне папки Java-сборок.", "Виберіть довірений лаунчер Horizon поза папкою Java-збірок."));
-        return;
-    }
 
     const auto root = QDir::current().absoluteFilePath("horizon-experimental");
     QString error;
     if (javaDirs.isEmpty()) return;
     for (const auto& java : javaDirs) {
-        if (zexoraHorizonOverlap(root, java) || zexoraHorizonOverlap(executable.absoluteFilePath(), java)) {
+        if (zexoraHorizonOverlap(root, java)) {
             QMessageBox::warning(parent, title, zexoraText("Horizon overlaps a Java instance directory.", "Папки Horizon пересекаются с Java-сборками.", "Теки Horizon перетинаються зі збірками Java."));
             return;
         }
@@ -132,14 +189,10 @@ inline void zexoraHorizonOpen(QWidget* parent, const QStringList& javaDirs)
     QStringList arguments;
     const bool installed = mode == play;
     if (installed) {
-        const auto instance = QInputDialog::getText(parent, title,
-            zexoraText("Exact name or ID of your Rust instance in Horizon Launcher",
-                       "Точное имя или ID Rust-сборки в Horizon Launcher",
-                       "Точна назва або ID Rust-збірки в Horizon Launcher"),
-            QLineEdit::Normal, QStringLiteral("Horizon"), &ok).trimmed();
-        if (!ok || instance.isEmpty())
+        const auto instance = zexoraHorizonAskInstance(parent, {});
+        if (instance.isEmpty())
             return;
-        arguments = {QStringLiteral("play"), QStringLiteral("--instance=") + instance};
+        arguments = zexoraHorizonPlayArguments(instance);
     }
 
     if (!installed && !zexoraHorizonPrepareRoot(root, javaDirs.first(), error)) {
@@ -149,19 +202,8 @@ inline void zexoraHorizonOpen(QWidget* parent, const QStringList& javaDirs)
         return;
     }
 
-    QProcess process;
-    process.setProgram(executable.absoluteFilePath());
-    process.setArguments(arguments);
-    process.setProcessEnvironment(zexoraHorizonEnvironment(installed ? QString() : root));
-    process.setWorkingDirectory(installed ? executable.absolutePath() : QDir(root).absolutePath());
-    // Never expose game/account logs in Zexora's ordinary Java log stream.
-    process.setStandardOutputFile(QProcess::nullDevice());
-    process.setStandardErrorFile(QProcess::nullDevice());
-    if (!process.startDetached()) {
-        QMessageBox::warning(parent, title, zexoraText("Horizon could not start. Java instances are unchanged.",
-            "Не удалось запустить Horizon. Java-сборки не изменены.", "Не вдалося запустити Horizon. Java-збірки не змінено."));
+    if (!zexoraHorizonLaunch(parent, executable, arguments, installed ? QString() : root))
         return;
-    }
     QMessageBox::information(parent, title,
         zexoraText("Horizon process started. Game startup is not verified. Use Horizon setup for errors and account sign-in.",
             "Процесс Horizon запущен. Запуск игры не подтверждён. Для ошибок и входа используйте настройки Horizon.",

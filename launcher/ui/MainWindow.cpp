@@ -65,6 +65,8 @@
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QPushButton>
+#include <QSettings>
 #include <QVBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -447,6 +449,45 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         librarySubtitle->setObjectName(QStringLiteral("zexoraLibrarySubtitle"));
         libraryLayout->addWidget(libraryTitle);
         libraryLayout->addWidget(librarySubtitle);
+        auto* horizonSettings = new QSettings(QDir::current().absoluteFilePath(QStringLiteral("horizon-library.ini")),
+                                              QSettings::IniFormat, this);
+        auto* horizonCard = new QWidget(ui->centralWidget);
+        auto* horizonLayout = new QHBoxLayout(horizonCard);
+        horizonLayout->setContentsMargins(0, 0, 0, 0);
+        auto* horizonName = new QLabel(horizonCard);
+        horizonName->setTextFormat(Qt::PlainText);
+        auto* horizonPlay = new QPushButton(zexoraText("Play", "Играть", "Грати"), horizonCard);
+        auto* horizonConfigure = new QPushButton(zexoraText("Link Horizon", "Добавить Horizon", "Додати Horizon"), horizonCard);
+        horizonLayout->addWidget(horizonName, 1);
+        horizonLayout->addWidget(horizonPlay);
+        horizonLayout->addWidget(horizonConfigure);
+        const auto refreshHorizon = [=] {
+            const auto name = horizonSettings->value(QStringLiteral("instance")).toString();
+            horizonName->setText(name.isEmpty() ? QStringLiteral("Horizon (Rust)") : name + QStringLiteral(" (Rust)"));
+            horizonPlay->setVisible(!name.isEmpty() && !horizonSettings->value(QStringLiteral("launcher")).toString().isEmpty());
+            horizonConfigure->setText(name.isEmpty() ? zexoraText("Link Horizon", "Добавить Horizon", "Додати Horizon")
+                                                     : zexoraText("Change", "Изменить", "Змінити"));
+        };
+        connect(horizonConfigure, &QPushButton::clicked, this, [this, horizonSettings, refreshHorizon] {
+            const auto path = zexoraHorizonPickLauncher(this);
+            if (path.isEmpty() || !zexoraHorizonValidateLauncher(this, path, APPLICATION->instances()->instanceDirs()))
+                return;
+            const auto name = zexoraHorizonAskInstance(this, horizonSettings->value(QStringLiteral("instance")).toString());
+            if (name.isEmpty())
+                return;
+            horizonSettings->setValue(QStringLiteral("launcher"), path);
+            horizonSettings->setValue(QStringLiteral("instance"), name);
+            horizonSettings->sync();
+            refreshHorizon();
+        });
+        connect(horizonPlay, &QPushButton::clicked, this, [this, horizonSettings] {
+            const auto path = horizonSettings->value(QStringLiteral("launcher")).toString();
+            const auto name = horizonSettings->value(QStringLiteral("instance")).toString();
+            if (!name.isEmpty() && zexoraHorizonValidateLauncher(this, path, APPLICATION->instances()->instanceDirs()))
+                zexoraHorizonLaunch(this, QFileInfo(path), zexoraHorizonPlayArguments(name), {});
+        });
+        refreshHorizon();
+        libraryLayout->addWidget(horizonCard);
         libraryLayout->addWidget(view, 1);
         ui->horizontalLayout->addLayout(libraryLayout, 1);
     }
