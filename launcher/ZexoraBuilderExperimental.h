@@ -118,12 +118,20 @@ inline QString zexoraBuildPack(QWidget* parent, const QString& output)
     const auto mc = QInputDialog::getText(parent, title, zexoraText("Minecraft version", "Версия Minecraft", "Версія Minecraft"),
         QLineEdit::Normal, QStringLiteral("1.21.1"), &ok).trimmed();
     if (!ok || mc.isEmpty()) return {};
-    const auto loader = QInputDialog::getItem(parent, title, zexoraText("Mod loader", "Загрузчик модов", "Завантажувач модів"),
-        {QStringLiteral("fabric"), QStringLiteral("forge"), QStringLiteral("neoforge"), QStringLiteral("quilt")}, 0, false, &ok);
+    const auto automatic = zexoraText("Auto (match all mods)", "Авто (по совместимости модов)", "Авто (за сумісністю модів)");
+    const auto choice = QInputDialog::getItem(parent, title, zexoraText("Mod loader", "Загрузчик модов", "Завантажувач модів"),
+        {automatic, QStringLiteral("NeoForge"), QStringLiteral("Forge"), QStringLiteral("Fabric"), QStringLiteral("Quilt")}, 0, false, &ok);
     if (!ok) return {};
-    const auto lv = QInputDialog::getText(parent, title, zexoraText("Exact loader version", "Точная версия загрузчика", "Точна версія завантажувача"),
-        QLineEdit::Normal, QString(), &ok).trimmed();
-    if (!ok || lv.isEmpty()) return {};
+    const auto loader = choice == automatic ? QStringLiteral("auto") : choice.toLower();
+    QStringList loaderArgs{QStringLiteral("--loader"), loader};
+    if (choice != automatic) {
+        const auto version = QInputDialog::getText(parent, title,
+            zexoraText("Loader version (leave blank for automatic selection)", "Версия загрузчика (оставь пустой для автоподбора)",
+                       "Версія завантажувача (залиш порожньою для автодобору)"), QLineEdit::Normal, {}, &ok).trimmed();
+        if (!ok) return {};
+        if (!version.isEmpty())
+            loaderArgs << QStringLiteral("--loader-version") << version;
+    }
     QString suggested;
     if (QMessageBox::question(parent, title, zexoraText(
             "Use an installed local model? No cloud service is configured. Only enter a modpack description without personal information.",
@@ -154,8 +162,7 @@ inline QString zexoraBuildPack(QWidget* parent, const QString& output)
     if (mods.size() > 100) return {};
     QString report;
     if (!zexoraRunTool(parent, QStringLiteral("zexora_builder.py"),
-        QStringList{QStringLiteral("--mc"), mc, QStringLiteral("--loader"), loader, QStringLiteral("--loader-version"), lv,
-                    QStringLiteral("--output"), output, QStringLiteral("--")} + mods, {}, report))
+        loaderArgs + QStringList{QStringLiteral("--mc"), mc, QStringLiteral("--output"), output, QStringLiteral("--")} + mods, {}, report))
         return {};
     return QFileInfo::exists(output) ? output : QString();
 }

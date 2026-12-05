@@ -3,6 +3,7 @@
 """Resolve reviewed Modrinth projects; optionally ask an installed local model for suggestions."""
 import argparse
 import json
+from functools import lru_cache
 import os
 import sys
 from pathlib import Path
@@ -17,16 +18,53 @@ TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}\Z")
 HEX = re.compile(r"[0-9a-f]{128}\Z")
 SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 
-def api(path, query=None):
-    url = "https://api.modrinth.com/v2/" + path
-    if query:
-        url += "?" + urllib.parse.urlencode(query)
+# When several loaders support the entire pack, prefer this order.
+AUTO_ORDER = ("neoforge", "forge", "fabric", "quilt")
+LOADER_UID = {"neoforge": "net.neoforged", "forge": "net.minecraftforge",
+              "fabric": "net.fabricmc.fabric-loader", "quilt": "org.quiltmc.quilt-loader"}
+LOADER_NAME = {"neoforge": "NeoForge", "forge": "Forge", "fabric": "Fabric", "quilt": "Quilt"}
+
+
+class IncompatiblePack(ValueError):
+    pass
+
+
+def read_json(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Felykxzy/ZexoraLauncher (GitHub)"})
     with urllib.request.urlopen(req, timeout=25) as response:
         data = response.read(8 * 1024 * 1024 + 1)
     if len(data) > 8 * 1024 * 1024:
         raise ValueError("API response too large")
     return json.loads(data)
+
+def api(path, query=None):
+    url = "https://api.modrinth.com/v2/" + path
+    if query:
+        url += "?" + urllib.parse.urlencode(query)
+    return read_json(url)
+
+
+def component_versions(uid):
+    return read_json(f"https://meta.prismlauncher.org/v1/{uid}/index.json")["versions"]
+
+
+def choose_version(mc, loader, versions):
+    mappings = "net.fabricmc.intermediary"
+    if loader in ("fabric", "quilt"):
+        if not any(v["version"] == mc for v in versions(mappings)):
+            raise IncompatiblePack(f"No mappings for Minecraft {mc}")
+    def supports(v):
+        if v.get("type", "release") != "release":
+            return False
+        deps = v.get("requires", [])
+        return any(d.get("uid") == "net.minecraft" and d.get("equals") == mc for d in deps) or (
+            loader in ("fabric", "quilt") and deps == [{"uid": mappings}])
+    candidates = (v for v in versions(LOADER_UID[loader]) if supports(v))
+    best = max(candidates, key=lambda v: (v.get("recommended", False), v["releaseTime"]), default=None)
+    if best is None:
+        raise IncompatiblePack(f"No compatible loader release for Minecraft {mc}")
+    return token(best["version"])
+
 
 def token(value):
     if not isinstance(value, str) or not TOKEN.fullmatch(value):
@@ -59,15 +97,15 @@ def resolve(projects, mc, loader, loader_version, request=api):
             candidates = [v for v in candidates if v.get("version_type") == "release"
                           and mc in v.get("game_versions", []) and loader in v.get("loaders", [])]
             if not candidates:
-                raise ValueError("No compatible stable version: " + project)
+                raise IncompatiblePack(f"No compatible release of {p.get('slug', project)} for Minecraft {mc} ({loader})")
             v = candidates[0]
         project = token(v["project_id"])
         vid = token(v["id"])
         if mc not in v.get("game_versions", []) or loader not in v.get("loaders", []):
-            raise ValueError("Incompatible Minecraft version or loader: " + project)
+            raise IncompatiblePack("Incompatible Minecraft version or loader: " + project)
         if project in selected:
             if selected[project] != vid:
-                raise ValueError("Conflicting required versions: " + project)
+                raise IncompatiblePack("Conflicting required versions: " + project)
             return
         if len(selected) >= 100:
             raise ValueError("Dependency limit exceeded")
@@ -91,7 +129,7 @@ def resolve(projects, mc, loader, loader_version, request=api):
             raise ValueError("Invalid file metadata")
         path = "mods/" + filename
         if path.casefold() in files:
-            raise ValueError("Duplicate mod file: " + filename)
+            raise IncompatiblePack("Duplicate mod file: " + filename)
         files[path.casefold()] = {"path": path, "hashes": {"sha512": sha, "sha1": sha1},
                                   "downloads": [f["url"]], "fileSize": f["size"]}
         for dep in v.get("dependencies", []):
@@ -110,15 +148,38 @@ def resolve(projects, mc, loader, loader_version, request=api):
         select(project)
     for p, v in blocked:
         if (v and v in selected.values()) or (p and not v and p in selected):
-            raise ValueError("Declared incompatible dependency")
+            raise IncompatiblePack("Declared incompatible dependency")
     return {"formatVersion": 1, "game": "minecraft", "versionId": "1.0.0",
             "name": "Zexora Builder", "files": list(files.values()),
             "dependencies": {"minecraft": mc, LOADERS[loader]: loader_version}}
 
 
+def build_manifest(projects, mc, loader, loader_version=None, request=api, versions=component_versions):
+    token(mc)
+    versions = lru_cache(maxsize=None)(versions)
+    @lru_cache(maxsize=512)
+    def get(path, query_items):
+        return request(path, dict(query_items)) if query_items else request(path)
+
+    def cached_request(path, query=None):
+        return get(path, tuple(sorted((query or {}).items())))
+
+    failures = []
+    for candidate in AUTO_ORDER if loader == "auto" else (loader,):
+        try:
+            number = loader_version or choose_version(mc, candidate, versions)
+            pack = resolve(projects, mc, candidate, number, cached_request)
+        except IncompatiblePack as exc:
+            failures.append(f"{LOADER_NAME[candidate]}: {exc}")
+            continue
+        pack["name"] = f"Zexora Builder ({LOADER_NAME[candidate]} {number})"
+        return pack
+    raise IncompatiblePack("\n".join(failures))
+
+
 def local_plan(wish, mc, loader, model, request=api, local_request=None):
     token(mc)
-    if loader not in LOADERS or not (1 <= len(wish.strip()) <= 1500):
+    if (loader != "auto" and loader not in LOADERS) or not (1 <= len(wish.strip()) <= 1500):
         raise ValueError("Invalid local model request")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", model) or "cloud" in model.casefold():
         raise ValueError("Choose an installed local model (cloud models are not supported)")
@@ -153,7 +214,7 @@ def catalog_matches(ideas, mc, loader, request=api):
     if not isinstance(ideas, list) or len(ideas) > 20:
         raise ValueError("Invalid AI project list")
     result = []
-    facets = json.dumps([["project_type:mod"], ["versions:" + mc], ["categories:" + loader]])
+    facets = json.dumps([["project_type:mod"], ["versions:" + mc], ["categories:" + name for name in (AUTO_ORDER if loader == "auto" else (loader,))]])
     for idea in ideas:
         if not isinstance(idea, str) or not (1 <= len(idea.strip()) <= 60):
             continue
@@ -194,6 +255,27 @@ def self_test():
     request = lambda path, query=None: table[path]
     pack = resolve(["a", "b"], "1.21.1", "fabric", "0.16.14", request)
     assert len(pack["files"]) == 2
+    dependencies = [{"uid": "net.minecraft", "equals": "1.21.1"}]
+    recommended = {"version": "1.2", "recommended": True, "releaseTime": "2026-01-01", "requires": dependencies}
+    newer = dict(recommended, version="1.3", recommended=False, releaseTime="2026-02-01")
+    catalogs = {uid: [newer, recommended] for uid in LOADER_UID.values()}
+    catalogs["net.fabricmc.intermediary"] = [{"version": "1.21.1"}]
+    catalogs[LOADER_UID["fabric"]] = [dict(recommended, requires=[{"uid": "net.fabricmc.intermediary"}])]
+    # The root supports both loaders but its required dependency only supports Fabric.
+    a["loaders"].append("neoforge")
+    auto = build_manifest(["a"], "1.21.1", "auto", request=request, versions=catalogs.__getitem__)
+    assert auto["dependencies"] == {"minecraft": "1.21.1", "fabric-loader": "1.2"}
+    b["loaders"].append("neoforge")
+    assert build_manifest(["a"], "1.21.1", "auto", request=request, versions=catalogs.__getitem__)["dependencies"]["neoforge"] == "1.2"
+    assert build_manifest(["a"], "1.21.1", "fabric", "0.16.14", request=request)["dependencies"]["fabric-loader"] == "0.16.14"
+    a["loaders"].remove("neoforge")
+    b["loaders"].remove("neoforge")
+    try:
+        build_manifest(["a"], "1.21.1", "forge", request=request, versions=catalogs.__getitem__)
+    except IncompatiblePack as exc:
+        assert "Forge" in str(exc)
+    else:
+        raise AssertionError("Manual loader changed silently")
     a["dependencies"].append({"dependency_type": "incompatible", "project_id": "b"})
     try:
         resolve(["a"], "1.21.1", "fabric", "0.16.14", request)
@@ -230,7 +312,7 @@ def self_test():
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mc")
-    p.add_argument("--loader", choices=LOADERS)
+    p.add_argument("--loader", choices=["auto", *LOADERS])
     p.add_argument("--loader-version")
     p.add_argument("--output", type=Path)
     p.add_argument("--self-test", action="store_true")
@@ -241,8 +323,13 @@ if __name__ == "__main__":
         self_test()
     elif a.local_plan and a.mc and a.loader:
         print(" ".join(local_plan(sys.stdin.read(1501), a.mc, a.loader, a.local_plan)))
-    elif a.mc and a.loader and a.loader_version and a.output and a.projects:
-        write_pack(a.output, resolve(a.projects, a.mc, a.loader, a.loader_version))
+    elif a.mc and a.loader and a.output and a.projects:
+        if a.loader == "auto" and a.loader_version:
+            p.error("An exact loader version requires a specific loader")
+        try:
+            write_pack(a.output, build_manifest(a.projects, a.mc, a.loader, a.loader_version))
+        except (ValueError, OSError) as exc:
+            sys.exit(str(exc))
         print("Import the mrpack in Zexora; review all mods before launching.")
     else:
-        p.error("Specify Minecraft version, loader, loader version, output and projects")
+        p.error("Specify Minecraft version, loader, output and projects")
