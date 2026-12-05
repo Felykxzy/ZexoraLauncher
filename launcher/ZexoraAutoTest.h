@@ -147,6 +147,14 @@ inline void scheduleZexoraAutoTest(Application& app)
                 qWarning() << "AutoTest: default Eclipse background unavailable";
                 ok = false;
             }
+            if (view && view->model()) {
+                const auto first = view->model()->index(0, 0);
+                if (first.data().toString() != QStringLiteral("Horizon (Rust)") ||
+                    first.data(Qt::DecorationRole).value<QIcon>().isNull() || !view->visualRect(first).isValid()) {
+                    qWarning() << "AutoTest: missing pinned Horizon tile";
+                    ok = false;
+                }
+            }
             ok = zexoraCapture(window, "01-library") && ok;
             if (toggle && toggle->isChecked() && view) {
                 const auto before = view->viewport()->grab().toImage();

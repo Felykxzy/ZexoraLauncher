@@ -65,8 +65,8 @@
 #include <QButtonGroup>
 #include <QFileDialog>
 #include <QHBoxLayout>
-#include <QPushButton>
-#include <QMouseEvent>
+#include <QConcatenateTablesProxyModel>
+#include <QStandardItemModel>
 #include <QSettings>
 #include <QVBoxLayout>
 #include <QHeaderView>
@@ -148,24 +148,16 @@
 #include "MMCTime.h"
 
 namespace {
-class HorizonLibraryLabel final : public QLabel {
+// The first source contains the pinned tile. The second keeps the user's instance sort order.
+class LibraryModel final : public QConcatenateTablesProxyModel {
    public:
-    HorizonLibraryLabel(QPushButton* playButton, QWidget* parent) : QLabel(parent), m_playButton(playButton) {}
-
-   protected:
-    void mouseDoubleClickEvent(QMouseEvent* event) override
-    {
-        if (event->button() == Qt::LeftButton && m_playButton->isVisible()) {
-            m_playButton->click();
-            event->accept();
-            return;
-        }
-        QLabel::mouseDoubleClickEvent(event);
-    }
-
-   private:
-    QPushButton* m_playButton;
+    using QConcatenateTablesProxyModel::QConcatenateTablesProxyModel;
+    Qt::DropActions supportedDragActions() const override { return Qt::MoveAction; }
 };
+
+const auto horizonTileName = QStringLiteral("Horizon (Rust)");
+const auto horizonIconKey = QStringLiteral("gear");
+constexpr int HorizonTileRole = Qt::UserRole + 1;
 
 QString profileInUseFilter(const QString& profile, bool used)
 {
@@ -454,11 +446,22 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         proxymodel = new InstanceProxyModel(this);
         proxymodel->setSourceModel(APPLICATION->instances());
         proxymodel->sort(0);
-        connect(proxymodel, &InstanceProxyModel::dataChanged, this, &MainWindow::instanceDataChanged);
+        m_horizonSettings = new QSettings(QDir::current().absoluteFilePath(QStringLiteral("horizon-library.ini")), QSettings::IniFormat, this);
+        auto* pinnedTiles = new QStandardItemModel(this);
+        auto* horizon = new QStandardItem(APPLICATION->icons()->getIcon(horizonIconKey), horizonTileName);
+        horizon->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        horizon->setData(true, HorizonTileRole);
+        horizon->setAccessibleText(horizonTileName);
+        pinnedTiles->appendRow(horizon);
+
+        m_libraryModel = new LibraryModel(this);
+        m_libraryModel->addSourceModel(pinnedTiles);
+        m_libraryModel->addSourceModel(proxymodel);
+        connect(m_libraryModel, &QAbstractItemModel::dataChanged, this, &MainWindow::instanceDataChanged);
 
         view->setSourceOfGroupCollapseStatus(
             [](const QString& groupName) -> bool { return APPLICATION->instances()->isGroupCollapsed(groupName); });
-        view->setModel(proxymodel);
+        view->setModel(m_libraryModel);
         connect(view, &InstanceView::groupStateChanged, APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
         auto* libraryLayout = new QVBoxLayout();
         libraryLayout->setContentsMargins(18, 14, 18, 10);
@@ -469,45 +472,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         librarySubtitle->setObjectName(QStringLiteral("zexoraLibrarySubtitle"));
         libraryLayout->addWidget(libraryTitle);
         libraryLayout->addWidget(librarySubtitle);
-        auto* horizonSettings = new QSettings(QDir::current().absoluteFilePath(QStringLiteral("horizon-library.ini")),
-                                              QSettings::IniFormat, this);
-        auto* horizonCard = new QWidget(ui->centralWidget);
-        auto* horizonLayout = new QHBoxLayout(horizonCard);
-        horizonLayout->setContentsMargins(0, 0, 0, 0);
-        auto* horizonPlay = new QPushButton(zexoraText("Play", "Играть", "Грати"), horizonCard);
-        auto* horizonName = new HorizonLibraryLabel(horizonPlay, horizonCard);
-        horizonName->setTextFormat(Qt::PlainText);
-        auto* horizonConfigure = new QPushButton(zexoraText("Link Horizon", "Добавить Horizon", "Додати Horizon"), horizonCard);
-        horizonLayout->addWidget(horizonName, 1);
-        horizonLayout->addWidget(horizonPlay);
-        horizonLayout->addWidget(horizonConfigure);
-        const auto refreshHorizon = [=] {
-            const auto name = horizonSettings->value(QStringLiteral("instance")).toString();
-            horizonName->setText(name.isEmpty() ? QStringLiteral("Horizon (Rust)") : name + QStringLiteral(" (Rust)"));
-            horizonPlay->setVisible(!name.isEmpty() && !horizonSettings->value(QStringLiteral("launcher")).toString().isEmpty());
-            horizonConfigure->setText(name.isEmpty() ? zexoraText("Link Horizon", "Добавить Horizon", "Додати Horizon")
-                                                     : zexoraText("Change", "Изменить", "Змінити"));
-        };
-        connect(horizonConfigure, &QPushButton::clicked, this, [this, horizonSettings, refreshHorizon] {
-            const auto path = zexoraHorizonPickLauncher(this);
-            if (path.isEmpty() || !zexoraHorizonValidateLauncher(this, path, APPLICATION->instances()->instanceDirs()))
-                return;
-            const auto name = zexoraHorizonAskInstance(this, horizonSettings->value(QStringLiteral("instance")).toString());
-            if (name.isEmpty())
-                return;
-            horizonSettings->setValue(QStringLiteral("launcher"), path);
-            horizonSettings->setValue(QStringLiteral("instance"), name);
-            horizonSettings->sync();
-            refreshHorizon();
-        });
-        connect(horizonPlay, &QPushButton::clicked, this, [this, horizonSettings] {
-            const auto path = horizonSettings->value(QStringLiteral("launcher")).toString();
-            const auto name = horizonSettings->value(QStringLiteral("instance")).toString();
-            if (!name.isEmpty() && zexoraHorizonValidateLauncher(this, path, APPLICATION->instances()->instanceDirs()))
-                zexoraHorizonLaunch(this, QFileInfo(path), zexoraHorizonPlayArguments(name), {});
-        });
-        refreshHorizon();
-        libraryLayout->addWidget(horizonCard);
         libraryLayout->addWidget(view, 1);
         ui->horizontalLayout->addLayout(libraryLayout, 1);
     }
@@ -632,6 +596,9 @@ void MainWindow::retranslateUi()
 {
     if (m_selectedInstance) {
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
+    } else if (view && view->currentIndex().data(HorizonTileRole).toBool()) {
+        m_statusLeft->setText(horizonTileName);
+        m_nameLabel->setText(horizonTileName);
     } else {
         m_statusLeft->setText(tr("No instance selected"));
         m_nameLabel->setText(tr("No Instance Selected"));
@@ -724,8 +691,14 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
     auto* actionSep = new QAction("", menu);
     actionSep->setSeparator(true);
 
-    bool onInstance = view->indexAt(pos).isValid();
-    if (onInstance) {
+    const auto target = view->indexAt(pos);
+    if (target.data(HorizonTileRole).toBool()) {
+        menu->addAction(ui->actionLaunchInstance->text(), this, &MainWindow::launchHorizon);
+        menu->addAction(ui->actionEditInstance->text(), this, [this] { configureHorizon(); });
+        menu->popup(view->viewport()->mapToGlobal(pos));
+        return;
+    }
+    if (target.isValid() && m_selectedInstance) {
         // reuse the file menu actions
         actions = ui->fileMenu->actions();
 
@@ -1435,7 +1408,7 @@ void MainWindow::setSelectedInstanceById(const QString& id)
         return;
     const QModelIndex index = APPLICATION->instances()->getInstanceIndexById(id);
     if (index.isValid()) {
-        QModelIndex selectionIndex = proxymodel->mapFromSource(index);
+        QModelIndex selectionIndex = m_libraryModel->mapFromSource(proxymodel->mapFromSource(index));
         view->selectionModel()->setCurrentIndex(selectionIndex, QItemSelectionModel::ClearAndSelect);
         updateStatusCenter();
     }
@@ -1618,6 +1591,10 @@ void MainWindow::globalSettingsClosed()
 
 void MainWindow::on_actionEditInstance_triggered()
 {
+    if (view->currentIndex().data(HorizonTileRole).toBool()) {
+        configureHorizon();
+        return;
+    }
     if (!m_selectedInstance)
         return;
 
@@ -1826,10 +1803,44 @@ void MainWindow::changeEvent(QEvent* event)
     QMainWindow::changeEvent(event);
 }
 
+bool MainWindow::configureHorizon()
+{
+    const auto path = zexoraHorizonPickLauncher(this);
+    if (path.isEmpty() || !zexoraHorizonValidateLauncher(this, path, APPLICATION->instances()->instanceDirs()))
+        return false;
+    const auto name = zexoraHorizonAskInstance(this, m_horizonSettings->value(QStringLiteral("instance")).toString());
+    if (name.isEmpty())
+        return false;
+    m_horizonSettings->setValue(QStringLiteral("launcher"), path);
+    m_horizonSettings->setValue(QStringLiteral("instance"), name);
+    m_horizonSettings->sync();
+    if (m_horizonSettings->status() != QSettings::NoError) {
+        QMessageBox::warning(this, horizonTileName, zexoraText("Could not save Horizon settings.", "Не удалось сохранить настройки Horizon.",
+                                                              "Не вдалося зберегти налаштування Horizon."));
+        return false;
+    }
+    return true;
+}
+
+void MainWindow::launchHorizon()
+{
+    if (m_horizonSettings->value(QStringLiteral("launcher")).toString().isEmpty() || m_horizonSettings->value(QStringLiteral("instance")).toString().isEmpty()) {
+        if (!configureHorizon())
+            return;
+    }
+    const auto path = m_horizonSettings->value(QStringLiteral("launcher")).toString();
+    if (zexoraHorizonValidateLauncher(this, path, APPLICATION->instances()->instanceDirs()))
+        zexoraHorizonLaunch(this, QFileInfo(path), zexoraHorizonPlayArguments(m_horizonSettings->value(QStringLiteral("instance")).toString()), {});
+}
+
 void MainWindow::instanceActivated(QModelIndex index)
 {
     if (!index.isValid())
         return;
+    if (index.data(HorizonTileRole).toBool()) {
+        launchHorizon();
+        return;
+    }
     QString id = index.data(InstanceList::InstanceIDRole).toString();
     MinecraftInstance* inst = APPLICATION->instances()->getInstanceById(id);
     if (!inst)
@@ -1851,6 +1862,10 @@ void MainWindow::instanceActivated(QModelIndex index)
 
 void MainWindow::on_actionLaunchInstance_triggered()
 {
+    if (view->currentIndex().data(HorizonTileRole).toBool()) {
+        launchHorizon();
+        return;
+    }
     if (m_selectedInstance && !m_selectedInstance->isRunning()) {
         APPLICATION->launch(m_selectedInstance);
     }
@@ -1900,6 +1915,25 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
     if (m_selectedInstance) {
         disconnect(m_selectedInstance, &BaseInstance::runningStatusChanged, this, &MainWindow::refreshCurrentInstance);
         disconnect(m_selectedInstance, &BaseInstance::profilerChanged, this, &MainWindow::refreshCurrentInstance);
+    }
+    const bool horizon = current.data(HorizonTileRole).toBool();
+    m_nameLabel->setEnabled(!horizon);
+    m_changeIconButton->setEnabled(!horizon);
+    ui->actionRenameInstance->setEnabled(!horizon);
+    ui->actionChangeInstIcon->setEnabled(!horizon);
+    if (horizon) {
+        m_selectedInstance = nullptr;
+        APPLICATION->settings()->set("SelectedInstance", QString());
+        ui->instanceToolBar->setEnabled(true);
+        setInstanceActionsEnabled(false);
+        ui->actionLaunchInstance->setEnabled(true);
+        ui->actionEditInstance->setEnabled(true);
+        ui->actionKillInstance->setEnabled(false);
+        m_nameLabel->setText(horizonTileName);
+        m_statusLeft->setText(horizonTileName);
+        updateInstanceToolIcon(horizonIconKey);
+        updateLaunchButton();
+        return;
     }
     QString id = current.data(InstanceList::InstanceIDRole).toString();
     m_selectedInstance = APPLICATION->instances()->getInstanceById(id);
