@@ -45,6 +45,8 @@
 #include "ZexoraDoctor.h"
 #include "ZexoraBackup.h"
 #include "ZexoraTools.h"
+#include "ZexoraBuilderExperimental.h"
+#include "ZexoraHorizon.h"
 #include "FileSystem.h"
 
 #include "MainWindow.h"
@@ -304,6 +306,19 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
                 refreshInstances();
                 QMessageBox::information(this, QStringLiteral("Zexora"), zexoraText("Imported as a new instance.", "Импортировано в новую сборку.", "Імпортовано в нову збірку."));
             }
+        });
+        auto* experimental = ui->helpMenu->addMenu(zexoraText("Experimental features", "Экспериментальные функции", "Експериментальні функції"));
+        auto* builderAction = experimental->addAction(QStringLiteral("AI Builder (Alpha)"));
+        connect(builderAction, &QAction::triggered, this, [this] {
+            Q_INIT_RESOURCE(zexora_tools);
+            QTemporaryDir temp;
+            if (!temp.isValid()) return;
+            const auto pack = zexoraBuildPack(this, temp.filePath(QStringLiteral("zexora.mrpack")));
+            if (!pack.isEmpty()) addInstance(QUrl::fromLocalFile(pack).toString(), {});
+        });
+        auto* horizonAction = experimental->addAction(QStringLiteral("HORIZON (Alpha)"));
+        connect(horizonAction, &QAction::triggered, this, [this] {
+            zexoraHorizonOpen(this, APPLICATION->instances()->instanceDirs());
         });
         ui->actionHelpButton->menu()->addActions(ui->helpMenu->actions());
         // Keep the Zexora release checker accessible in the Help menu.

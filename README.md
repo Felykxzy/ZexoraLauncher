@@ -1,35 +1,13 @@
-# Zexora Launcher — 3.0.0 Stable
+# Zexora 3.1.0 Alpha 1 — AI Builder + HORIZON
 
-Независимый Minecraft Java Edition лаунчер на основе [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher). Не связан с разработчиками Prism Launcher, Mojang или Microsoft.
+Experimental build based on the verified 3.0.0 Stable commit. Do not install over Stable.
+Windows: extract the ZIP into a new folder; no installer. macOS: do not replace the Stable app bundle. Linux: separate archive/AppImage.
+Default profile is separate (`-experimental-3.1` suffix). Use new independent test directories; do not add Stable's instance directories to Alpha. Back up worlds.
 
-[Скачать](https://github.com/Felykxzy/ZexoraLauncher/releases) · [Сборки и тесты](https://github.com/Felykxzy/ZexoraLauncher/actions) · [Сообщить об ошибке](https://github.com/Felykxzy/ZexoraLauncher/issues)
+## Experimental features
+- Help → Experimental features → AI Builder (Alpha): Python 3 is required. Select Minecraft, loader and exact loader version. Enter Modrinth project slugs manually, or optionally ask an already installed local Ollama model (fixed loopback endpoint, no cloud provider, no keys or automatic downloads). Model suggestions are untrusted; only exact matching catalog entries are proposed, reviewed by the user, then validated against versions, declared dependencies/conflicts, safe filenames and hashes. Generates a new mrpack for the existing native importer. No automatic launch, no guarantee of full mod compatibility. Fixture tests are not live model tests.
+- HORIZON (Alpha): select a trusted installed upstream Horizon launcher. Separate paths and accounts, no automatic download, no Java world imports. Directory/environment separation is not an OS sandbox. Real upstream launch and gameplay are not yet verified.
+- Stable features retained: Microsoft ownership checks, native Discord opt-in, backup/migration, Doctor. No changes to the published 3.0.0 release.
 
-## Возможности
-
-- Vanilla, Fabric, Forge, NeoForge, Quilt; независимые сборки, обычный импорт модпаков, управление модами и Java через Prism.
-- Интерфейс Zexora, EN/RU/UK, тёмная и светлая темы.
-- Резервные копии и восстановление в отдельную сборку без перезаписи оригинала. Перед копированием закройте игру и другие процессы лаунчера; копирование выполняется в рабочем потоке с модальным индикатором; отмена активной транзакции не предусмотрена.
-- Нативный импорт Zexora 2.x через меню помощи без Python; импорт Prism ZIP сохранён. Старый лаунчер и игра должны быть закрыты. Проверьте моды и настройки после импорта.
-- Zexora Doctor: локальная диагностика логов по правилам без отправки данных.
-- Проверка обновлений через GitHub Releases с фильтрацией по платформе и наличию SHA256SUMS.txt; установка вручную. Наличие контрольных сумм не является проверкой подписи.
-- Horizon и ИИ-сборщик не входят в Stable и сохранены в ветке experimental/horizon-ai.
-
-## Установка и ограничения 3.0.0
-
-Windows x64: Setup.exe или ZIP. Установщик 3.0.0 создаёт ярлыки на рабочем столе и в меню «Пуск» и удаляет их при деинсталляции, не удаляя данные пользователя. Linux x64: AppImage или tar.gz. Контрольные суммы SHA256 приложены; пакеты не подписаны. macOS: универсальные DMG и ZIP (Intel и Apple Silicon), ad-hoc подпись без нотариального заверения. Windows/Linux и macOS собираются одной матрицей CI; публикация возможна только после успешных проверок всех трёх платформ одного коммита. SHA256SUMS.txt относится к Windows/Linux, SHA256SUMS-macOS.txt — к macOS. Доступность каждой платформы указана в Releases. Реальный запуск игры на macOS ещё не проверен. Stable не гарантирует совместимость со всеми модами и системами. Перед тестированием сохраните резервную копию миров.
-
-Microsoft: CI требует непустой публичный Client ID в формате UUID из переменной репозитория ZEXORA_MSA_CLIENT_ID и проверяет, что он попал в сгенерированную конфигурацию. Это не проверяет одобрение приложения или реальный OAuth-вход. Локально ID можно задать в Settings > APIs и перезапустить лаунчер. Без ID вход недоступен. В RC 5 разработчик подтвердил успешный вход и сохранение аккаунта. Лаунчер открывает обычную страницу Microsoft без передачи одноразового кода в URL или QR. Автономные профили сохраняют проверку владения игрой. CurseForge требует одобренную конфигурацию.
-
-## Проверки
-
-Публикация 3.0.0 запускается только после успешного CI Windows, Linux и macOS для одного исходного коммита. macOS использует Intel runner и не устанавливает Mono в Release. Проверки: Windows/Linux/macOS компиляция, unit-тесты, миграция, Linux EN/RU/UK UI, реальные метаданные и официальный демо-запуск пяти конфигураций, проверка импорта одного Modrinth файла, резервных копий и нативной миграции с SHA256-проверкой скопированных файлов и отказом от ссылок, а также безопасной записи тестового файла аккаунтов на Linux, сборка пакетов и Windows install/reinstall/uninstall с проверкой ярлыка и сохранения тестовых данных. Linux AutoTest измеряет время до первого тестового скриншота и пиковый RSS лаунчера; это не полноценный бенчмарк пользовательского ПК. Демо-тесты не подтверждают лицензированный вход, игру с произвольными модами или все сценарии обновления/удаления. Нет подписанных автообновлений. Хранение токенов сохраняет исходный формат Prism, файл ограничен правами пользователя на Unix; Windows ACL и шифрование токенов отдельно не проверялись. Исчерпывающий аудит безопасности не проводился.
-
-## Новое в 3.0.0 Stable
-
-- Нативная интеграция Discord Rich Presence: меню «Справка → Активность Discord», по умолчанию отключена. Не требует Python или токена. Показывает лаунчер или запущенный Minecraft, версию и загрузчик; не передаёт имена сборок, аккаунты и адреса серверов. Нужен локальный клиент Discord. Отображение активности и переключение статуса после игры подтверждены разработчиком на Windows в тестовой сборке.
-- Дополнительное обновление геометрии библиотеки после начальной загрузки и изменений модели. В тестовой сборке разработчик подтвердил отображение библиотеки сразу после запуска; исходный непостоянный баг не воспроизведён.
-- Деинсталлятор сохраняет пользовательские данные. Опциональное полное удаление отложено, чтобы не рисковать мирами и сборками.
-
-## License and credits
-
-GPL-3.0-only; see [LICENSE](LICENSE). Original copyright notices, source history and third-party licenses are retained. This fork is derived from Prism Launcher, MultiMC and PolyMC; see [UPSTREAM_README.md](UPSTREAM_README.md). Upstream public metadata and translation endpoints are retained subject to their availability and terms. No upstream private API credentials are bundled.
+## Testing
+Artifacts in GitHub Actions only. CI runs C++ and Python fixtures, Linux UI/official demo tests and platform packaging. Do not treat CI as proof of real local model inference or Horizon gameplay. Unsigned packages; Mac ad-hoc signature only. No public Alpha release until manually verified.

@@ -319,7 +319,7 @@ def main():
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
               "limits": "Official demo startup only: no real account, full-game ownership, world gameplay or third-party mod compatibility tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Zexora 3.0.0 Stable — GameTest", "", f"Commit: {report['commit']}", "",
+    lines = ["# Zexora 3.1.0 Alpha 1 — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
     for row in results:
         lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")

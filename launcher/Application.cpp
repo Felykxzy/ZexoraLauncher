@@ -421,6 +421,18 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 #endif
     }
 
+    // Alpha uses a separate default data directory; explicit --dir is reserved for separate test data.
+    if (dirParam.isEmpty() && dataDirEnv.isEmpty()) {
+        dataPath = QDir::cleanPath(dataPath) + QStringLiteral("-experimental-3.1");
+        adjustedBy += QStringLiteral(" (experimental)");
+    } else if (qEnvironmentVariable("CI") != QStringLiteral("true")) {
+        // Refuse explicit paths to an existing launcher profile to protect Stable data.
+        const QFileInfo marker(QDir(dataPath).filePath(".zexora-experimental-3.1"));
+        if (QFileInfo::exists(QDir(dataPath).filePath("zexoralauncher.cfg")) && !marker.isFile()) {
+            showFatalErrorMessage("Experimental profile required", "Select a new, empty directory for Alpha. Stable data will not be opened.");
+            return;
+        }
+    }
     if (!FS::ensureFolderPathExists(dataPath)) {
         showFatalErrorMessage(
             "The launcher data folder could not be created.",
@@ -445,6 +457,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         return;
     }
     m_dataPath = dataPath;
+    QFile alphaMarker(QDir(dataPath).filePath(".zexora-experimental-3.1"));
+    if (!alphaMarker.open(QIODevice::WriteOnly)) {
+        showFatalErrorMessage("Experimental profile required", "Cannot mark the separate experimental directory.");
+        return;
+    }
+    alphaMarker.close();
 
     /*
      * Establish the mechanism for communication with an already running PrismLauncher that uses the same data path.
