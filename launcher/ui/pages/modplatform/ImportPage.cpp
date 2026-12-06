@@ -108,7 +108,7 @@ void ImportPage::updateState()
         auto url = QUrl::fromUserInput(input);
         if (url.isLocalFile()) {
             // FIXME: actually do some validation of what's inside here... this is fake AF
-            QFileInfo fi(input);
+            QFileInfo fi(url.toLocalFile());
 
             // Allow non-latin people to use ZIP files!
             bool isZip = QMimeDatabase().mimeTypeForUrl(url).suffixes().contains("zip");

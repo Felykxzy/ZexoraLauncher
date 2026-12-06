@@ -53,6 +53,8 @@ class QLabel;
 class QTextEdit;
 class QToolButton;
 class InstanceProxyModel;
+class QConcatenateTablesProxyModel;
+class QSettings;
 class MinecraftInstance;
 class MinecraftLauncher;
 class BaseProfilerFactory;
@@ -223,6 +225,8 @@ class MainWindow : public QMainWindow {
    private:
     void retranslateUi();
 
+    bool configureHorizon();
+    void launchHorizon();
     void updateInstanceToolBarOrientation(Qt::Orientation orientation);
 
     void addInstance(const QString& url = QString(), const QMap<QString, QString>& extra_info = {});
@@ -241,6 +245,8 @@ class MainWindow : public QMainWindow {
    private:
     Ui::MainWindow* ui;
     // these are managed by Qt's memory management model!
+    QSettings* m_horizonSettings = nullptr;
+    QConcatenateTablesProxyModel* m_libraryModel = nullptr;
     InstanceView* view = nullptr;
     InstanceProxyModel* proxymodel = nullptr;
     QToolButton* newsLabel = nullptr;

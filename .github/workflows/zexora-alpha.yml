@@ -28,7 +28,7 @@ jobs:
       run:
         shell: bash
     env:
-      BUILD_PLATFORM: zexora-alpha
+      BUILD_PLATFORM: zexora-stable
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -89,7 +89,7 @@ jobs:
             cache_exe="$(command -v ccache)"
             compiler_cache=(-D "CMAKE_C_COMPILER_LAUNCHER=$cache_exe" -D "CMAKE_CXX_COMPILER_LAUNCHER=$cache_exe")
           fi
-          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-alpha -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-stable -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
           python -c 'import os,pathlib; s=pathlib.Path("build/buildconfig/BuildConfig.cpp").read_text(encoding="utf-8"); assert "MSA_CLIENT_ID = " + chr(34) + os.environ["ZEXORA_MSA_CLIENT_ID"] + chr(34) + ";" in s, "Microsoft Client ID was not embedded in BuildConfig"; print("Microsoft Client ID embedded in generated build configuration")'
       - name: Compile
         run: cmake --build --preset default --config Release --parallel 2
@@ -173,10 +173,12 @@ jobs:
           PY
       - name: Migration converter tests
         run: python tools/zexora_migrate.py --self-test
+      - name: Builder resolver and local model fixtures
+        run: python tools/zexora_builder.py --self-test
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.0.0-${{ matrix.artifact }}
+          name: Zexora-3.1.0-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -224,6 +226,11 @@ jobs:
           $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
           $shortcut = Join-Path $desktop 'Zexora Launcher.lnk'
           $shell = New-Object -ComObject WScript.Shell
+          $previous = Join-Path $env:RUNNER_TEMP 'ZexoraLauncher-3.0.0-Setup.exe'
+          Invoke-WebRequest 'https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.0.0/ZexoraLauncher-3.0.0-Windows-x64-Setup.exe' -OutFile $previous
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '6b9881c344cf00c26cfdc29f23fc69f8c48be4291e429ba3a1cdac8248d80e55') { throw 'Unexpected 3.0.0 installer digest' }
+          $old = Start-Process $previous -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($old.ExitCode -ne 0) { throw 'Previous stable install failed' }
           for ($i=0; $i -lt 2; $i++) {
             $proc = Start-Process $installer -ArgumentList "/S /D=$dest" -Wait -PassThru
             if ($proc.ExitCode -ne 0 -or -not (Test-Path "$dest\zexoralauncher.exe") -or (Get-Content $save) -ne 'keep') { throw 'Install/reinstall preservation failed' }
@@ -243,9 +250,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.0.0-macOS.dmg
-          hdiutil verify packages/ZexoraLauncher-3.0.0-macOS.dmg
-          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.0.0-macOS.zip
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.1.0-macOS.dmg
+          hdiutil verify packages/ZexoraLauncher-3.1.0-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.1.0-macOS.zip
       - name: Rebuild production Linux binary without CI hooks
         if: runner.os == 'Linux'
         run: |
@@ -266,9 +273,9 @@ jobs:
           ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
           ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
           mv install-appdir/sharun install-appdir/AppRun
-          mkappimage install-appdir packages/ZexoraLauncher-3.0.0-Linux-x86_64.AppImage
+          mkappimage install-appdir packages/ZexoraLauncher-3.1.0-Linux-x86_64.AppImage
           chmod +x packages/*.AppImage
-          tar -czf packages/ZexoraLauncher-3.0.0-Linux-x86_64.tar.gz -C install-appdir .
+          tar -czf packages/ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz -C install-appdir .
       - name: Upload distribution packages
         uses: actions/upload-artifact@v4
         with:
@@ -278,18 +285,18 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.0.0 Stable after successful CI')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.1.0 Stable after successful CI')
     needs: build
     runs-on: ubuntu-24.04
     concurrency:
-      group: zexora-release-v3.0.0
+      group: zexora-release-v3.1.0
       cancel-in-progress: false
     permissions:
       contents: write
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v3.0.0
+      TAG: v3.1.0
       TARGET: ${{ github.sha }}
     steps:
       - uses: actions/download-artifact@v4
@@ -301,10 +308,10 @@ jobs:
         run: |
           set -euo pipefail
           cd release
-          files=(ZexoraLauncher-3.0.0-Windows-x64-Setup.exe ZexoraLauncher-3.0.0-Windows-x64.zip ZexoraLauncher-3.0.0-Linux-x86_64.AppImage ZexoraLauncher-3.0.0-Linux-x86_64.tar.gz)
+          files=(ZexoraLauncher-3.1.0-Windows-x64-Setup.exe ZexoraLauncher-3.1.0-Windows-x64.zip ZexoraLauncher-3.1.0-Linux-x86_64.AppImage ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz)
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          mac=(ZexoraLauncher-3.0.0-macOS.dmg ZexoraLauncher-3.0.0-macOS.zip)
+          mac=(ZexoraLauncher-3.1.0-macOS.dmg ZexoraLauncher-3.1.0-macOS.zip)
           for file in "${mac[@]}"; do test -s "$file"; done
           sha256sum "${mac[@]}" > SHA256SUMS-macOS.txt
           files+=("${mac[@]}" SHA256SUMS.txt SHA256SUMS-macOS.txt)
@@ -325,7 +332,7 @@ jobs:
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
               verify_tag
             fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Zexora 3.0.0 Stable" --notes "All three platform builds and automated checks passed on the same source revision. Windows manual tests including Discord were reported successful on the preceding candidate. Real macOS gameplay has not been verified. Windows/Linux unsigned; macOS ad-hoc signed, not notarized. User data is preserved on uninstall." "${files[@]}"
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Zexora 3.1.0 Stable" --notes "AI Builder supports cloud suggestions, manual selection, and automatic mod-loader matching. Python 3 is required for Builder. Link an installed Horizon (Rust) instance to launch it from the first library tile. Stable uses the existing 3.0.0 data directory. Alpha profiles remain separate. Windows setup, ZIP, universal macOS packages and Linux x64 packages are included. Windows and Linux packages are unsigned. macOS is ad-hoc signed. Real macOS gameplay has not been verified." "${files[@]}"
             verify_tag
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../before.json
@@ -348,16 +355,16 @@ jobs:
           old={a["name"]:(a["id"],a["digest"]) for a in before["assets"]}
           new={a["name"]:(a["id"],a["digest"]) for a in after["assets"]}
           assert all(new.get(n)==v for n,v in old.items()), "Existing assets changed"
-          notes=["Zexora 3.0.0 Stable", "", "Platform availability (verified CI):"]
+          notes=["Zexora 3.1.0 Stable", "", "Platform availability (verified CI):"]
           groups={
-              "Windows x64": ["ZexoraLauncher-3.0.0-Windows-x64-Setup.exe","ZexoraLauncher-3.0.0-Windows-x64.zip","SHA256SUMS.txt"],
-              "Linux x64": ["ZexoraLauncher-3.0.0-Linux-x86_64.AppImage","ZexoraLauncher-3.0.0-Linux-x86_64.tar.gz","SHA256SUMS.txt"],
-              "macOS universal (Intel and Apple Silicon)": ["ZexoraLauncher-3.0.0-macOS.dmg","ZexoraLauncher-3.0.0-macOS.zip","SHA256SUMS-macOS.txt"],
+              "Windows x64": ["ZexoraLauncher-3.1.0-Windows-x64-Setup.exe","ZexoraLauncher-3.1.0-Windows-x64.zip","SHA256SUMS.txt"],
+              "Linux x64": ["ZexoraLauncher-3.1.0-Linux-x86_64.AppImage","ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz","SHA256SUMS.txt"],
+              "macOS universal (Intel and Apple Silicon)": ["ZexoraLauncher-3.1.0-macOS.dmg","ZexoraLauncher-3.1.0-macOS.zip","SHA256SUMS-macOS.txt"],
           }
           for label, files in groups.items():
               assert all(n in new for n in files), "Missing platform assets: "+label
               notes.append("- "+label+": available")
-          notes += ["", "Tested application source: " + os.environ.get("SOURCE_SHA",os.environ["TARGET"]), "Native opt-in Discord Rich Presence (Minecraft version, loader and elapsed time), initial library layout refresh, Microsoft device login, desktop shortcut, local Doctor, verified backup and migration. Windows manual candidate tests including Discord, account persistence, and installation were reported successful by the maintainer. All three platform CI builds are required before publication. Real macOS gameplay and independent security audit are not verified. Windows/Linux unsigned; macOS ad-hoc signed, not notarized. Default uninstall preserves user data; full data removal is deferred. SHA256SUMS.txt covers Windows/Linux; SHA256SUMS-macOS.txt covers Mac. Horizon and AI Builder remain experimental and excluded. Back up worlds before updating. No unattended updates."]
+          notes += ["", "Tested commit: " + os.environ["TARGET"], "AI Builder supports cloud suggestions, manual selection, and automatic mod-loader matching. Python 3 is required for Builder. Link an installed Horizon (Rust) instance to launch it from the first library tile. Stable uses the existing 3.0.0 data directory. Alpha profiles remain separate. Windows setup, ZIP, universal macOS packages and Linux x64 packages are included. Windows and Linux packages are unsigned. macOS is ad-hoc signed. Real macOS gameplay has not been verified."]
           open("../notes.md","w").write("\n".join(notes)+"\n")
           PY
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md

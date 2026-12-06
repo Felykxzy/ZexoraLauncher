@@ -665,7 +665,7 @@ void InstanceView::startDrag(Qt::DropActions supportedActions)
     executeDelayedItemsLayout();
 
     QModelIndexList indexes = selectionModel()->selectedIndexes();
-    if (indexes.count() == 0)
+    if (indexes.isEmpty() || !(indexes.first().flags() & Qt::ItemIsDragEnabled))
         return;
 
     QMimeData* mimeData = model()->mimeData(indexes);
