@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -210,6 +211,28 @@ def local_plan(wish, mc, loader, model, request=api, local_request=None):
     return catalog_matches(json.loads(result["message"]["content"])["mods"], mc, loader, request)
 
 
+def cloud_plan(wish, mc, loader, request=api):
+    token(mc)
+    if (loader != "auto" and loader not in LOADERS) or not 1 <= len(wish.strip()) <= 1500:
+        raise ValueError("Invalid cloud model request")
+    data = json.dumps({"wish": wish, "minecraft": mc, "loader": loader, "want": 8}).encode()
+    req = urllib.request.Request("https://zexora-shared-ai.stasikyarosh2000.workers.dev/v1/mods",
+                                 data=data, headers={"Content-Type": "application/json", "User-Agent": "Zexora Builder"})
+    try:
+        with urllib.request.urlopen(req, timeout=75) as response:
+            raw = response.read(32769)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            raise ValueError("Cloud AI request limit reached. Try later or enter mods manually.") from exc
+        if 500 <= exc.code < 600:
+            raise ValueError("Cloud AI temporarily unavailable. Try later or enter mods manually.") from exc
+        raise
+    if len(raw) > 32768:
+        raise ValueError("Model response too large")
+    ideas = json.loads(json.loads(raw)["choices"][0]["message"]["content"])["mods"]
+    return catalog_matches(ideas, mc, loader, request)
+
+
 def catalog_matches(ideas, mc, loader, request=api):
     if not isinstance(ideas, list) or len(ideas) > 20:
         raise ValueError("Invalid AI project list")
@@ -316,11 +339,17 @@ if __name__ == "__main__":
     p.add_argument("--loader-version")
     p.add_argument("--output", type=Path)
     p.add_argument("--self-test", action="store_true")
+    p.add_argument("--cloud-plan", action="store_true")
     p.add_argument("--local-plan", metavar="MODEL")
     p.add_argument("projects", nargs="*")
     a = p.parse_args()
     if a.self_test:
         self_test()
+    elif a.cloud_plan and a.mc and a.loader:
+        try:
+            print(" ".join(cloud_plan(sys.stdin.read(1501), a.mc, a.loader)))
+        except (ValueError, OSError, KeyError, IndexError, TypeError) as exc:
+            sys.exit(str(exc))
     elif a.local_plan and a.mc and a.loader:
         print(" ".join(local_plan(sys.stdin.read(1501), a.mc, a.loader, a.local_plan)))
     elif a.mc and a.loader and a.output and a.projects:

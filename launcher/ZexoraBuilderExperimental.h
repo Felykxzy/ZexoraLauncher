@@ -133,19 +133,37 @@ inline QString zexoraBuildPack(QWidget* parent, const QString& output)
             loaderArgs << QStringLiteral("--loader-version") << version;
     }
     QString suggested;
-    if (QMessageBox::question(parent, title, zexoraText(
-            "Use an installed local model? No cloud service is configured. Only enter a modpack description without personal information.",
-            "Использовать установленную локальную модель? Облачный сервис не настроен. Введите только описание сборки без личных данных.",
-            "Використати встановлену локальну модель? Хмарний сервіс не налаштовано. Введіть лише опис збірки без особистих даних.")) == QMessageBox::Yes) {
-        const auto model = QInputDialog::getText(parent, title, zexoraText("Installed local model name", "Имя установленной локальной модели", "Назва встановленої локальної моделі"), QLineEdit::Normal, QString(), &ok).trimmed();
+    const auto cloud = zexoraText("Zexora cloud AI", "Облачный ИИ Zexora", "Хмарний ШІ Zexora");
+    const auto local = zexoraText("Installed local model", "Установленная локальная модель", "Встановлена локальна модель");
+    const auto manual = zexoraText("Enter mods manually", "Ввести моды вручную", "Ввести моди вручну");
+    const auto source = QInputDialog::getItem(parent, title, zexoraText("Choose mods", "Подбор модов", "Добір модів"),
+                                              {cloud, manual, local}, 0, false, &ok);
+    if (!ok) return {};
+    if (source != manual) {
+        QStringList planArgs;
+        if (source == local) {
+            const auto model = QInputDialog::getText(parent, title, zexoraText("Installed model name", "Имя установленной модели",
+                "Назва встановленої моделі"), QLineEdit::Normal, {}, &ok).trimmed();
+            if (!ok || model.isEmpty()) return {};
+            planArgs << QStringLiteral("--local-plan") << model;
+        } else {
+            planArgs << QStringLiteral("--cloud-plan");
+        }
+        const auto prompt = source == cloud
+            ? zexoraText("Describe the pack. Its description, Minecraft version and loader will be sent to OpenRouter via Zexora.",
+                         "Опишите сборку. Zexora отправит описание, версию Minecraft и загрузчик в OpenRouter.",
+                         "Опишіть збірку. Zexora надішле опис, версію Minecraft і завантажувач в OpenRouter.")
+            : zexoraText("Describe your modpack", "Опишите сборку", "Опишіть збірку");
+        const auto wish = QInputDialog::getMultiLineText(parent, title, prompt, {}, &ok).trimmed();
         if (!ok) return {};
-        const auto wish = QInputDialog::getMultiLineText(parent, title,
-            zexoraText("Describe your modpack", "Опишите сборку", "Опишіть збірку"), QString(), &ok);
-        if (!ok) return {};
-        if (!model.isEmpty() && !wish.trimmed().isEmpty())
-            zexoraRunTool(parent, QStringLiteral("zexora_builder.py"),
-                {QStringLiteral("--local-plan"), model, QStringLiteral("--mc"), mc, QStringLiteral("--loader"), loader},
-                wish.toUtf8(), suggested);
+        if (wish.size() > 1500) {
+            QMessageBox::warning(parent, title, zexoraText("Maximum 1500 characters.", "Максимум 1500 символов.", "Максимум 1500 символів."));
+            return {};
+        }
+        if (!wish.isEmpty()) {
+            planArgs << QStringLiteral("--mc") << mc << QStringLiteral("--loader") << loader;
+            zexoraRunTool(parent, QStringLiteral("zexora_builder.py"), planArgs, wish.toUtf8(), suggested);
+        }
     }
     const auto projects = QInputDialog::getMultiLineText(parent, title,
         zexoraText("Modrinth project slugs (space separated)", "Идентификаторы модов Modrinth через пробел", "Ідентифікатори модів Modrinth через пробіл"), suggested, &ok);
