@@ -14,7 +14,7 @@ public abstract class ChunkProbeMixin {
  @Inject(method="tick",at=@At("TAIL"))
  private void zexora$capture(CallbackInfo ci){
   var client=(MinecraftClient)(Object)this;
-  if(client.world==null || client.player==null){zexora$captured=false;SectionPreview.clear();return;}
+  if(client.world==null || client.player==null){zexora$captured=false;SectionPreview.clear();WorldMeshPreview.clear();return;}
   if(zexora$captured || EngineRuntime.status()!=EngineRuntime.Status.PROBE_OK)return;
   zexora$captured=true;
   var pos=client.player.getBlockPos();
@@ -25,6 +25,11 @@ public abstract class ChunkProbeMixin {
    if(state.isOf(Blocks.STONE))blocks[x+16*(y+16*z)]=1;
    else if(state.isOf(Blocks.DIRT))blocks[x+16*(y+16*z)]=2;
   }
+  var world=client.world;
+  java.util.concurrent.CompletableFuture.supplyAsync(()->NativeBridge.buildMesh(blocks)).whenComplete((mesh,error)->client.execute(()->{
+   if(error!=null){LoggerFactory.getLogger("ZexoraEngine").warn("Native mesh export failed",error);return;}
+   if(client.world==world && mesh!=null)WorldMeshPreview.submit(world,bx,by,bz,mesh);
+  }));
   try {
    byte[] tiles=new byte[2048];
    System.arraycopy(TextureSource.readTile(Identifier.of("minecraft","textures/block/stone.png"),16),0,tiles,0,1024);
