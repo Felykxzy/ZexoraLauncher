@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "zexora_engine",
+  "version": "0.1.0",
+  "name": "Zexora Engine",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.zexora.engine.EngineClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.4",
+    "java": ">=21"
+  }
+}
