@@ -21,7 +21,7 @@ jobs:
             native: zexora_native.dll
           - os: ubuntu-latest
             native: libzexora_native.so
-          - os: macos-14
+          - os: macos-26-intel
             native: libzexora_native.dylib
     runs-on: ${{ matrix.os }}
     steps:
@@ -70,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist
-          for os in windows-latest ubuntu-latest macos-14; do
+          for os in windows-latest ubuntu-latest macos-26-intel; do
             cp "packages/zexora-engine-$os/zexora-engine.zip" "dist/zexora-engine-$os.zip"
           done
           tag=zexora-engine-experimental

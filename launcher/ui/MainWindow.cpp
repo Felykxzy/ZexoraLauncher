@@ -203,8 +203,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             platform = QStringLiteral("windows-latest");
 #elif defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
             platform = QStringLiteral("ubuntu-latest");
-#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_ARM_64)
-            platform = QStringLiteral("macos-14");
+#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_X86_64)
+            platform = QStringLiteral("macos-26-intel");
 #endif
             if (platform.isEmpty()) {
                 QMessageBox::warning(this, QStringLiteral("Zexora Engine"), tr("No automatic installer for this platform."));
