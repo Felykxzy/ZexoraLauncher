@@ -1,0 +1,43 @@
+name: Zexora Engine experimental
+on:
+  push:
+    branches: [experimental/zexora-engine]
+    paths: ['engine/**', '.github/workflows/zexora-engine.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            native: zexora_native.dll
+          - os: ubuntu-latest
+            native: libzexora_native.so
+          - os: macos-14
+            native: libzexora_native.dylib
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo test --manifest-path engine/Cargo.toml
+      - run: cargo build --release --manifest-path engine/Cargo.toml
+      - run: gradle -p engine/client build
+      - run: python engine/package_instance.py --mod engine/client/build/libs/zexora-engine-client-0.1.0.jar --native engine/target/release/${{ matrix.native }} --output dist/zexora-engine.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zexora-engine-${{ matrix.os }}
+          path: dist/zexora-engine.zip
+          if-no-files-found: error
