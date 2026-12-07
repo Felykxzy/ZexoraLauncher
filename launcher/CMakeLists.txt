@@ -774,6 +774,8 @@ SET(LAUNCHER_SOURCES
     zexora/Diagnostics.h
     zexora/Showcase.cpp
     zexora/Showcase.h
+    zexora/Welcome.cpp
+    zexora/Welcome.h
     updater/ZexoraVerifiedInstall.cpp
     updater/ZexoraVerifiedInstall.h
     zexora/ReleaseDigest.h

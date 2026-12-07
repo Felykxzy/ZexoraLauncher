@@ -48,6 +48,7 @@
 #include "ZexoraTools.h"
 #include "zexora/BuilderDialog.h"
 #include "zexora/Showcase.h"
+#include "zexora/Welcome.h"
 #include "ZexoraHorizon.h"
 #include "FileSystem.h"
 
@@ -584,6 +585,26 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(ui->actionCheckUpdate, &QAction::triggered, this, &MainWindow::checkForUpdates);
     if (qEnvironmentVariable("CI") != QStringLiteral("true") && !APPLICATION->updaterEnabled())
         QTimer::singleShot(12000, this, [this] { zexoraCheckRelease(this, false); });
+
+    // Greet a person with an empty library once, never during automated runs.
+    if (qEnvironmentVariable("CI") != QStringLiteral("true") && !APPLICATION->settings()->get("ZexoraWelcomeShown").toBool()) {
+        const bool emptyLibrary = APPLICATION->instances()->count() <= 0;
+        APPLICATION->settings()->set("ZexoraWelcomeShown", true);
+        if (emptyLibrary) {
+            QTimer::singleShot(800, this, [this] {
+                switch (zexoraWelcome(this)) {
+                    case ZexoraWelcomeChoice::Account:
+                        ui->actionManageAccounts->trigger();
+                        break;
+                    case ZexoraWelcomeChoice::Instance:
+                        ui->actionAddInstance->trigger();
+                        break;
+                    case ZexoraWelcomeChoice::Later:
+                        break;
+                }
+            });
+        }
+    }
 
     connect(ui->actionUndoTrashInstance, &QAction::triggered, this, &MainWindow::undoTrashInstance);
 

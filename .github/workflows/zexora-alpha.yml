@@ -1,7 +1,7 @@
 name: Zexora — build and test
 on:
   push:
-    branches: [develop, prepare/stable, experimental/3.2.0-alpha.1]
+    branches: [develop, prepare/stable, experimental/3.2.0-alpha.1, experimental/3.2.0-alpha.2]
   workflow_dispatch:
 permissions:
   contents: read

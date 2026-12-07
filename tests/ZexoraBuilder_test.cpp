@@ -119,6 +119,25 @@ class ZexoraBuilderTest : public QObject {
         const auto report = Zexora::reportLogEvents("token=secret-123\nC:/Users/name/private.log\nOutOfMemoryError: Java heap space\n");
         QCOMPARE(report, QStringLiteral("java-heap"));
     }
+
+    void doctorFindsMissingModsAndSafeMemory()
+    {
+        const QString fabric = "- Mod 'Sodium Extra' (sodium-extra) 0.5.0 requires any version of mod 'Sodium' (sodium), which is missing!\n"
+                               "- Mod 'Foo' (foo) 1.0 requires version 0.100.0 or later of fabric-api, which is missing!\n";
+        QCOMPARE(Zexora::missingMods(fabric), (QStringList{ "fabric-api", "Sodium" }));
+        const QString forge = "\tMod ID: 'architectury', Requested by: 'jei', Expected range: '[9.0.0,)', Actual version: '[MISSING]'\n"
+                              "\tMod ID: 'forge', Requested by: 'jei', Expected range: '[1,)', Actual version: '47.2.0'\n";
+        QCOMPARE(Zexora::missingMods(forge), (QStringList{ "architectury" }));
+        QVERIFY(Zexora::missingMods("everything is fine").isEmpty());
+
+        QCOMPARE(Zexora::mixinMods("Mixin apply for mod create failed\nMixin apply for mod CREATE failed\n").size(), 1);
+        QVERIFY(Zexora::mixinMods("no problems").isEmpty());
+
+        QCOMPARE(Zexora::recommendedHeapMiB(0), 0);
+        QCOMPARE(Zexora::recommendedHeapMiB(4096), 2048);
+        QCOMPARE(Zexora::recommendedHeapMiB(8192), 5120);
+        QCOMPARE(Zexora::recommendedHeapMiB(32768), 8192);
+    }
 };
 
 QTEST_GUILESS_MAIN(ZexoraBuilderTest)

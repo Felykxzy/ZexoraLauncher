@@ -813,6 +813,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("EditInstanceOnDoubleClick", false);
         m_settings->registerSetting("SelectedInstance", QString());
         m_settings->registerSetting("ZexoraDiscordPresence", false);
+        m_settings->registerSetting("ZexoraWelcomeShown", false);
 
         // Window state and geometry
         m_settings->registerSetting("MainWindowState", "");

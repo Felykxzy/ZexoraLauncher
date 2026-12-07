@@ -2,6 +2,7 @@
 #include "Diagnostics.h"
 
 #include "BuildConfig.h"
+#include "HardwareInfo.h"
 #include "ZexoraStrings.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -18,6 +19,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QSysInfo>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -131,11 +133,66 @@ QString reportHeader(MinecraftInstance* instance)
 }
 }
 
+namespace {
+QStringList uniqueSorted(QSet<QString> values)
+{
+    auto list = values.values();
+    std::ranges::sort(list, [](const QString& a, const QString& b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
+    if (list.size() > 8)
+        list.erase(list.begin() + 8, list.end());
+    return list;
+}
+}
+
+QStringList Zexora::missingMods(const QString& log)
+{
+    QSet<QString> found;
+    // Fabric and Quilt: "... requires any version of mod 'Sodium' (sodium), which is missing!"
+    static const QRegularExpression fabric(QStringLiteral(R"(requires [^\r\n]*?of (?:mod )?'?([A-Za-z0-9_.\-]+)'?[^\r\n]*?which is missing)"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    for (auto it = fabric.globalMatch(log); it.hasNext();)
+        found.insert(it.next().captured(1));
+    // Forge and NeoForge: "Mod ID: 'architectury', Requested by: 'jei', ..., Actual version: '[MISSING]'"
+    static const QRegularExpression forge(
+        QStringLiteral(R"(Mod ID: '([A-Za-z0-9_.\-]+)', Requested by: '([A-Za-z0-9_.\-]+)'[^\r\n]*?Actual version: '\[MISSING\]')"));
+    for (auto it = forge.globalMatch(log); it.hasNext();)
+        found.insert(it.next().captured(1));
+    return uniqueSorted(found);
+}
+
+QStringList Zexora::mixinMods(const QString& log)
+{
+    QSet<QString> found;
+    static const QRegularExpression mixin(QStringLiteral(R"(Mixin apply for mod ([A-Za-z0-9_.\-]+) failed)"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    for (auto it = mixin.globalMatch(log); it.hasNext();)
+        found.insert(it.next().captured(1).toLower());
+    return uniqueSorted(found);
+}
+
+int Zexora::recommendedHeapMiB(quint64 totalRamMiB)
+{
+    if (totalRamMiB == 0)
+        return 0;
+    // Keep about 3 GiB for the system, round down to a whole GiB, and stay between 2 and 8 GiB.
+    const quint64 spare = totalRamMiB > 3072 ? totalRamMiB - 3072 : 0;
+    return static_cast<int>(qBound<quint64>(2048, spare / 1024 * 1024, 8192));
+}
+
 QList<Zexora::Diagnostic> Zexora::diagnoseLog(const QString& log)
 {
     QList<Diagnostic> result;
-    for (const auto* rule : matchedRules(log))
-        result.append({ QString::fromLatin1(rule->signature), zexoraText(rule->en, rule->ru, rule->uk) });
+    for (const auto* rule : matchedRules(log)) {
+        Diagnostic diagnosis{ QString::fromLatin1(rule->signature), zexoraText(rule->en, rule->ru, rule->uk), {} };
+        if (diagnosis.signature == "mod-dependency") {
+            if (const auto mods = missingMods(log); !mods.isEmpty())
+                diagnosis.details.append(zexoraText("Missing mods: %1", "Не хватает модов: %1", "Бракує модів: %1").arg(mods.join(QStringLiteral(", "))));
+        } else if (diagnosis.signature == "mixin") {
+            if (const auto mods = mixinMods(log); !mods.isEmpty())
+                diagnosis.details.append(zexoraText("Mod that failed: %1", "Не применился мод: %1", "Не застосувався мод: %1").arg(mods.join(QStringLiteral(", "))));
+        }
+        result.append(diagnosis);
+    }
     return result;
 }
 
@@ -160,8 +217,28 @@ void zexoraDoctor(QWidget* parent, MinecraftInstance* instance)
         return;
     }
     QStringList hints;
-    for (const auto& diagnosis : Zexora::diagnoseLog(*log))
-        hints.append(diagnosis.advice);
+    for (const auto& diagnosis : Zexora::diagnoseLog(*log)) {
+        auto hint = diagnosis.advice;
+        for (const auto& detail : diagnosis.details)
+            hint += QStringLiteral("\n") + detail;
+        if ((diagnosis.signature == "java-heap" || diagnosis.signature == "java-allocation") && instance && instance->canEdit()) {
+            const auto current = instance->settings()->get("MaxMemAlloc").toInt();
+            const auto total = HardwareInfo::totalRamMiB();
+            const auto wanted = Zexora::recommendedHeapMiB(total);
+            if (wanted > 0 && diagnosis.signature == "java-heap" && current >= wanted) {
+                hint += QStringLiteral("\n") + zexoraText("Memory is already %1 MiB of %2 MiB on this computer. More will not help; look at heavy mods or resource packs.",
+                    "Памяти уже %1 МБ из %2 МБ на этом компьютере. Больше ставить не поможет: ищи тяжёлые моды или ресурспаки.",
+                    "Пам'яті вже %1 МБ із %2 МБ на цьому комп'ютері. Більше ставити не допоможе: шукай важкі моди чи ресурспаки.")
+                    .arg(current).arg(total);
+            } else if (wanted > 0) {
+                hint += QStringLiteral("\n") + zexoraText("Now %1 MiB is set; this computer has %2 MiB. Try %3 MiB in the instance memory settings.",
+                    "Сейчас задано %1 МБ, на компьютере %2 МБ. Поставь %3 МБ в настройках памяти сборки.",
+                    "Зараз задано %1 МБ, на комп'ютері %2 МБ. Постав %3 МБ у налаштуваннях пам'яті збірки.")
+                    .arg(current).arg(total).arg(wanted);
+            }
+        }
+        hints.append(hint);
+    }
     if (hints.isEmpty())
         hints << zexoraText("No known error found in the end of this log.", "В конце этого лога известные ошибки не найдены.",
                             "У кінці цього логу відомих помилок не знайдено.");
