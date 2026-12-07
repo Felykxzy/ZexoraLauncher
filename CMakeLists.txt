@@ -187,7 +187,7 @@ set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" 
 set(Launcher_VERSION_MAJOR 3)
 set(Launcher_VERSION_MINOR 2)
 set(Launcher_VERSION_PATCH 0)
-set(Launcher_VERSION_PRERELEASE "-alpha.1" CACHE STRING "Prerelease suffix for Zexora preview builds")
+set(Launcher_VERSION_PRERELEASE "-alpha.2" CACHE STRING "Prerelease suffix for Zexora preview builds")
 
 set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}")
 set(Launcher_VERSION_NAME4 "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}.0")

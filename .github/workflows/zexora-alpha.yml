@@ -29,7 +29,7 @@ jobs:
         shell: bash
     env:
       BUILD_PLATFORM: zexora-preview
-      ZEXORA_VERSION: 3.2.0-alpha.1
+      ZEXORA_VERSION: 3.2.0-alpha.2
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -314,14 +314,14 @@ jobs:
           if-no-files-found: error
 
   publish-preview:
-    if: github.repository == 'Felykxzy/ZexoraLauncher' && github.ref == 'refs/heads/experimental/3.2.0-alpha.1'
+    if: github.repository == 'Felykxzy/ZexoraLauncher' && github.ref == 'refs/heads/experimental/3.2.0-alpha.2'
     needs: checksums
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v3.2.0-alpha.1
+      TAG: v3.2.0-alpha.2
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -343,12 +343,12 @@ jobs:
           release_fields=tagName,targetCommitish,isPrerelease,isDraft
           if ! release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json "$release_fields"); then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --draft --prerelease --latest=false --title "Zexora 3.2.0 Alpha 1" --notes-file - <<'NOTES'
-          Тестовая версия Zexora 3.2.0-alpha.1
+              --draft --prerelease --latest=false --title "Zexora 3.2.0 Alpha 2" --notes-file - <<'NOTES'
+          Тестовая версия Zexora 3.2.0-alpha.2
 
-          - AI Builder на C++ работает без Python, показывает описание мода и позволяет выбрать лимит рекомендаций.
-          - Builder проверяет совместимость модов и добавляет обязательные зависимости перед импортом.
-          - В сборке есть обновлённый Doctor, витрина сборок и предпросмотр обновлений модпаков.
+          - Doctor теперь называет недостающие моды и моды, из-за которых вылетела игра, а при нехватке памяти подсказывает размер для вашего компьютера.
+          - При первом запуске с пустой библиотекой показывается короткое приветствие из трёх шагов.
+          - Всё, что было в alpha.1: AI Builder на C++ без Python, проверка зависимостей модов, витрина сборок и предпросмотр обновлений модпаков.
 
           Для теста на Windows распакуйте ZIP в отдельную папку и запустите zexoralauncher.exe. ZIP хранит данные рядом с лаунчером.
           Для Linux и macOS можно выбрать отдельную папку данных параметром `--dir`.
