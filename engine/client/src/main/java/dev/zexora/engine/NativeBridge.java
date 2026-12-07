@@ -4,7 +4,7 @@ public final class NativeBridge {
  public static native int meshIndexCount(short[] blocks);
  public static native int gpuAdapterCount();
  public static native int gpuPipelineProbe();
- public static native int uploadSection(short[] blocks, byte[] tiles);
+ public static native byte[] renderSection(short[] blocks, byte[] tiles);
  public static boolean probe() {
   try {
    var file=net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("zexora-native").resolve(System.mapLibraryName("zexora_native"));
