@@ -1,18 +1,36 @@
 package dev.zexora.engine;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.Identifier;
 public final class SectionPreview {
- private static byte[] pixels;
+ private static final Identifier ID=Identifier.of("zexora_engine","section_preview");
+ private static NativeImageBackedTexture texture;
  private SectionPreview(){}
- public static void set(byte[] rgba){pixels=rgba.length==262144?rgba.clone():null;}
- public static void clear(){pixels=null;}
- public static void draw(DrawContext context){
-  if(pixels==null)return;
-  int x0=8,y0=8;
-  context.fill(x0-2,y0-2,x0+130,y0+130,0xff202020);
-  for(int y=0;y<128;y++)for(int x=0;x<128;x++){
-   int i=(2*x+512*y)*4;
-   int color=0xff000000|((pixels[i]&255)<<16)|((pixels[i+1]&255)<<8)|(pixels[i+2]&255);
-   context.fill(x0+x,y0+y,x0+x+1,y0+y+1,color);
+ public static void set(byte[] rgba){
+  if(rgba.length!=262144)return;
+  clear();
+  NativeImage image=new NativeImage(256,256,false);
+  for(int y=0;y<256;y++)for(int x=0;x<256;x++){
+   int i=(y*256+x)*4;
+   int abgr=((rgba[i+3]&255)<<24)|((rgba[i+2]&255)<<16)|((rgba[i+1]&255)<<8)|(rgba[i]&255);
+   image.setColor(x,y,abgr);
   }
+  texture=new NativeImageBackedTexture(image);
+  MinecraftClient.getInstance().getTextureManager().registerTexture(ID,texture);
+  texture.upload();
+ }
+ public static void clear(){
+  if(texture!=null){
+   MinecraftClient.getInstance().getTextureManager().destroyTexture(ID);
+   texture=null;
+  }
+ }
+ public static void draw(DrawContext context){
+  if(texture==null)return;
+  context.fill(6,6,138,138,0xff202020);
+  context.drawTexture(RenderLayer::getGuiTextured,ID,8,8,0f,0f,128,128,256,256,256,256);
  }
 }
