@@ -21,12 +21,19 @@ public final class EngineScreen extends Screen {
    try{settings.save();client.options.getViewDistance().setValue(settings.preset().distance);client.options.write();close();}
    catch(IOException e){status="Could not save settings";}
   }).dimensions(x,y+52,200,20).build());
-  addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"),b->close()).dimensions(x,y+78,200,20).build());
+  var testButton=ButtonWidget.builder(Text.literal("FPS test ("+Benchmark.MEASURE_SECONDS+" s, in a world)"),b->{
+   Benchmark.start(client,"preset="+settings.preset()+" experimental="+settings.experimental());
+   client.setScreen(null);
+  }).dimensions(x,y+78,200,20).build();
+  testButton.active=client.world!=null;
+  addDrawableChild(testButton);
+  addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"),b->close()).dimensions(x,y+104,200,20).build());
  }
  @Override public void render(DrawContext context,int mouseX,int mouseY,float delta){
   super.render(context,mouseX,mouseY,delta);
   context.drawCenteredTextWithShadow(textRenderer,title,width/2,20,0xffffff);
-  context.drawCenteredTextWithShadow(textRenderer,Text.literal("Vanilla renderer active; native probe requires restart"),width/2,36,0xaaaaaa);
+  context.drawCenteredTextWithShadow(textRenderer,Text.literal("Vanilla renderer active; native probe needs a restart"),width/2,36,0xaaaaaa);
+  context.drawCenteredTextWithShadow(textRenderer,Text.literal("FPS test: in a world, stand still, run before and after"),width/2,48,0xaaaaaa);
   context.drawCenteredTextWithShadow(textRenderer,Text.literal(status),width/2,height-25,0xff7777);
  }
  @Override public void close(){if(client!=null)client.setScreen(parent);}

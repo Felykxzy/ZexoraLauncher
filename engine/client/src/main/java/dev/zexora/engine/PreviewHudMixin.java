@@ -11,5 +11,6 @@ public abstract class PreviewHudMixin {
  @Inject(method="render",at=@At("TAIL"))
  private void zexora$preview(DrawContext context,RenderTickCounter counter,CallbackInfo ci){
   SectionPreview.draw(context);
+  Benchmark.onFrame(net.minecraft.client.MinecraftClient.getInstance(),context);
  }
 }
