@@ -4,7 +4,9 @@ public final class NativeBridge {
  public static native int meshIndexCount(short[] blocks);
  public static boolean probe() {
   try {
-   System.loadLibrary("zexora_native");
+   var file=net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("zexora-native").resolve(System.mapLibraryName("zexora_native"));
+   if (!java.nio.file.Files.isRegularFile(file)) return false;
+   System.load(file.toAbsolutePath().toString());
    short[] blocks = new short[4096]; blocks[0]=1;
    return meshIndexCount(blocks)==36;
   } catch (LinkageError | SecurityException e) { return false; }
