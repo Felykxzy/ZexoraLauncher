@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <QAction>
 #include <QApplication>
+#include <QComboBox>
+#include <QLineEdit>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QAbstractButton>
 #include <QDir>
 #include <QEventLoop>
@@ -23,6 +31,7 @@
 #include "minecraft/PackProfile.h"
 #include "tasks/Task.h"
 #include "ui/dialogs/ChooseOfflineNameDialog.h"
+#include "ui/MainWindow.h"
 
 inline void scheduleZexoraGameTest(Application& app)
 {
@@ -31,7 +40,7 @@ inline void scheduleZexoraGameTest(Application& app)
     if (qEnvironmentVariable("CI") != "true" || root.isEmpty() ||
         QDir(root).canonicalPath() != QDir::current().canonicalPath() ||
         !QFileInfo::exists(".zexora-ci-fixture") ||
-        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack") && mode != QStringLiteral("backup") && mode != QStringLiteral("migration") && mode != QStringLiteral("account-storage"))) {
+        (mode != QStringLiteral("resolve") && mode != QStringLiteral("demo") && mode != QStringLiteral("pack") && mode != QStringLiteral("backup") && mode != QStringLiteral("migration") && mode != QStringLiteral("account-storage") && mode != QStringLiteral("builder"))) {
         qCritical() << "GameTest: refused non-fixture or unknown mode";
         QTimer::singleShot(0, &app, [] { QCoreApplication::exit(2); });
         return;
@@ -78,6 +87,80 @@ inline void scheduleZexoraGameTest(Application& app)
 
             qInfo() << "GameTest BACKUP" << ok << path << error;
             QCoreApplication::exit(ok ? 0 : 1);
+            return;
+        }
+        if (mode == QStringLiteral("builder")) {
+            auto* window = app.showMainWindow();
+            auto* action = window->findChild<QAction*>(QStringLiteral("actionZexoraBuilder"));
+            if (!action) {
+                QCoreApplication::exit(1);
+                return;
+            }
+            app.settings()->set("DownloadGameFilesDuringInstanceCreation", false);
+            bool verified = false;
+            QTimer interact;
+            interact.setSingleShot(true);
+            QObject::connect(&interact, &QTimer::timeout, window, [&] {
+                auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!dialog)
+                    return;
+                auto* name = dialog->findChild<QLineEdit*>("builderPackName");
+                auto* entry = dialog->findChild<QLineEdit*>("builderModEntry");
+                auto* loader = dialog->findChild<QComboBox*>("builderLoader");
+                auto* add = dialog->findChild<QPushButton*>("builderAddMod");
+                auto* next = dialog->findChild<QPushButton*>("builderNext");
+                if (!name || !entry || !loader || !add || !next) {
+                    dialog->reject();
+                    return;
+                }
+                name->setText(QStringLiteral("Native Builder CI"));
+                loader->setCurrentIndex(loader->findData(QStringLiteral("fabric")));
+                entry->setText(QStringLiteral("fabric-api"));
+                add->click();
+                const auto before = next->text();
+                next->click();
+                if (before == next->text()) {
+                    if (auto* status = dialog->findChild<QPlainTextEdit*>("builderStatus"))
+                        qWarning() << "GameTest Builder check failed:" << status->toPlainText();
+                    dialog->reject();
+                    return;
+                }
+                verified = true;
+                if (!dialog->grab().save("native-builder.png"))
+                    qWarning() << "GameTest Builder screenshot could not be saved";
+                next->click();
+                if (QApplication::activeModalWidget() == dialog)
+                    dialog->reject();
+            });
+            interact.start(30);
+            action->trigger();
+            interact.stop();
+            bool imported = false;
+            for (int i = 0; i < app.instances()->count(); ++i) {
+                const auto* instance = app.instances()->at(i);
+                if (instance->name() == "Native Builder CI") {
+                    instance->getPackProfile()->saveNow();
+                    QFile profile(QDir(instance->instanceRoot()).filePath("mmc-pack.json"));
+                    if (!profile.open(QIODevice::ReadOnly))
+                        break;
+                    const auto components = QJsonDocument::fromJson(profile.readAll()).object().value("components").toArray();
+                    bool minecraft = false;
+                    bool fabric = false;
+                    for (const auto& component : components) {
+                        const auto value = component.toObject();
+                        const auto uid = value.value("uid").toString();
+                        const auto version = value.value("version").toString();
+                        minecraft |= uid == "net.minecraft" && version == "1.21.1";
+                        fabric |= uid == "net.fabricmc.fabric-loader" && !version.isEmpty();
+                    }
+                    const bool hasMod = !QDir(instance->modsRoot()).entryList({ "*.jar" }, QDir::Files).isEmpty();
+                    qInfo() << "GameTest Builder imported components and files" << minecraft << fabric << hasMod;
+                    imported = minecraft && fabric && hasMod;
+                    break;
+                }
+            }
+            qInfo() << "GameTest BUILDER" << verified << imported;
+            QCoreApplication::exit(verified && imported ? 0 : 1);
             return;
         }
         if (mode == QStringLiteral("pack")) {

@@ -15,6 +15,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "ZexoraStrings.h"
+#include "updater/ZexoraVerifiedInstall.h"
 
 // Accept only our numeric release and alpha/beta/rc tag format.
 inline std::optional<std::array<int, 5>> zexoraReleaseVersion(const QString& tag)
@@ -59,6 +60,9 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
             return;
         auto best = *current;
         QString tag;
+        QString installerName;
+        qint64 installerSize = 0;
+        QByteArray installerDigest;
         for (const auto& value : document.array()) {
             const auto release = value.toObject();
             if (release.value("draft").toBool() || ((*current)[3] == 3 && release.value("prerelease").toBool()))
@@ -67,7 +71,8 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
             const auto candidate = zexoraReleaseVersion(candidateTag);
             if (!candidate || *candidate <= best || ((*current)[3] == 3 && (*candidate)[3] != 3))
                 continue;
-            bool package = false, checksums = false;
+            bool checksums = false;
+            QJsonObject package;
             const auto version = candidateTag.startsWith("v") ? candidateTag.mid(1) : candidateTag;
 #if defined(Q_OS_WIN)
             const auto expected = QStringLiteral("ZexoraLauncher-") + version + "-Windows-x64-Setup.exe";
@@ -81,20 +86,39 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
                 const auto name = asset.value("name").toString();
                 if (asset.value("state").toString() != "uploaded" || asset.value("size").toDouble() <= 0)
                     continue;
-                package |= name == expected;
+                if (name == expected)
+                    package = asset;
                 checksums |= name == "SHA256SUMS.txt";
 #if defined(Q_OS_MACOS)
                 checksums |= name == "SHA256SUMS-macOS.txt";
 #endif
             }
-            if (package && checksums) {
+            if (!package.isEmpty() && checksums) {
                 best = *candidate;
                 tag = candidateTag;
+                static const QRegularExpression githubSha256(QStringLiteral(R"(\Asha256:([0-9a-fA-F]{64})\z)"));
+                const auto hash = githubSha256.match(package.value("digest").toString());
+                installerName = expected;
+                installerSize = package.value("size").toInteger();
+                installerDigest = QByteArray::fromHex(hash.captured(1).toLatin1());
             }
         }
         if (tag.isEmpty()) {
             if (interactive)
                 QMessageBox::information(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"), zexoraText("No newer release found.", "Новых версий нет.", "Нових версій немає."));
+            return;
+        }
+        if (interactive && installerDigest.size() == 32 && zexoraCanInstallWindowsUpdate()) {
+            const auto approved = QMessageBox::question(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"),
+                zexoraText("Download and verify %1? Zexora will close and open the installer when the download is ready.",
+                    "Скачать и проверить %1? Когда загрузка завершится, Zexora закроется и откроет установщик.",
+                    "Завантажити й перевірити %1? Коли завантаження завершиться, Zexora закриється та відкриє встановлювач.").arg(tag),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+            if (approved == QMessageBox::Yes) {
+                parent->setProperty("zexoraReleaseCheckRunning", true);
+                zexoraInstallWindowsUpdate(parent, tag, installerName, installerSize, installerDigest);
+                parent->setProperty("zexoraReleaseCheckRunning", false);
+            }
             return;
         }
         if (QMessageBox::question(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"),

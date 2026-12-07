@@ -5,6 +5,8 @@ project(application)
 ######## Sources and headers ########
 
 set(CORE_SOURCES
+    zexora/Builder.cpp
+    zexora/Builder.h
     # LOGIC - Base classes and infrastructure
     BaseVersionList.h
     BaseVersionList.cpp
@@ -766,6 +768,15 @@ else()
 endif()
 
 SET(LAUNCHER_SOURCES
+    zexora/BuilderDialog.cpp
+    zexora/BuilderDialog.h
+    zexora/Diagnostics.cpp
+    zexora/Diagnostics.h
+    zexora/Showcase.cpp
+    zexora/Showcase.h
+    updater/ZexoraVerifiedInstall.cpp
+    updater/ZexoraVerifiedInstall.h
+    zexora/ReleaseDigest.h
     # Application base
     Application.h
     Application.cpp
@@ -1200,7 +1211,6 @@ qt_add_resources(LAUNCHER_RESOURCES
     resources/flat/flat.qrc
     resources/flat_white/flat_white.qrc
     resources/documents/documents.qrc
-    resources/zexora_tools.qrc
     resources/shaders/shaders.qrc
     "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_LogoQRC}"
 )

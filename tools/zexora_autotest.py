@@ -15,7 +15,7 @@ import time
 
 from PIL import Image, ImageDraw, ImageFont
 
-EXPECTED = ("01-library", "02-settings", "03-accounts", "04-about", "05-create-instance", "06-library-background-off")
+EXPECTED = ("01-library", "02-settings", "03-accounts", "04-about", "05-create-instance", "06-library-background-off", "07-builder", "08-showcase", "09-support-report")
 
 
 def pdf_report(out, results, locale):
@@ -27,7 +27,7 @@ def pdf_report(out, results, locale):
     cover = Image.new("RGB", (1400, 1000), "#121821")
     d = ImageDraw.Draw(cover)
     d.text((65, 55), "ZEXORA / AUTOTEST", fill="#ffb020", font=font(48))
-    d.text((65, 135), "3.1.0 Stable | Проверка интерфейса Qt" if ru else "3.1.0 Stable | Native Qt smoke test", fill="white", font=font(29))
+    d.text((65, 135), "Проверка интерфейса Qt" if ru else "Native Qt smoke test", fill="white", font=font(29))
     d.text((65, 195), "Commit: " + os.getenv("GITHUB_SHA", "local")[:12], fill="#bbc5d4", font=font(22))
     for i, row in enumerate(results):
         d.text((65, 265+i*100), (("Тёмная тема: " if row["theme"] == "dark" else "Светлая тема: ") if ru else row["theme"] + " theme: ") + (("УСПЕХ" if row["ok"] else "ОШИБКА") if ru else ("PASS" if row["ok"] else "FAIL"))
@@ -44,10 +44,10 @@ def pdf_report(out, results, locale):
             pic.thumbnail((1300, 840))
             page = Image.new("RGB", (1400, 1000), "#121821")
             draw = ImageDraw.Draw(page)
-            draw.text((50, 30), (("ТЁМНАЯ" if row["theme"] == "dark" else "СВЕТЛАЯ") + " / " + dict(zip(EXPECTED, ("Библиотека", "Настройки", "Аккаунты", "О программе", "Создание сборки", "Фон отключён")))[name]) if ru else row["theme"].upper()+" / "+name, fill="#ffb020", font=font(28))
+            draw.text((50, 30), (("ТЁМНАЯ" if row["theme"] == "dark" else "СВЕТЛАЯ") + " / " + dict(zip(EXPECTED, ("Библиотека", "Настройки", "Аккаунты", "О программе", "Создание сборки", "Фон отключён", "Builder", "Витрина сборок", "Отчёт об ошибке")))[name]) if ru else row["theme"].upper()+" / "+name, fill="#ffb020", font=font(28))
             page.paste(pic, ((1400-pic.width)//2, 100+(840-pic.height)//2))
             pages.append(page)
-    pages[0].save(out / ("Zexora_3.1.0_Stable_AutoTest_" + locale.split("_")[0].upper() + ".pdf"), save_all=True, append_images=pages[1:], resolution=120)
+    pages[0].save(out / ("Zexora_AutoTest_" + locale.split("_")[0].upper() + ".pdf"), save_all=True, append_images=pages[1:], resolution=120)
 
 
 def language_catalog(language):
@@ -75,6 +75,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--platform", choices=("xcb", "offscreen"), default="xcb")
     parser.add_argument("--locale", choices=("en_US", "ru", "uk"), default="en_US")
     args = parser.parse_args()
     locale, index, qm = language_catalog(args.locale) if args.locale in ("ru", "uk") else ("en_US", None, None)
@@ -98,7 +99,7 @@ def main():
                 "\nIconTheme="+icons+"\nIgnoreJavaWizard=true\nUserAskedAboutAutomaticJavaDownload=true\n"
                 "AutomaticJavaDownload=false\nAutomaticJavaSwitch=false\nPastebinURL=\n",
                 encoding="utf-8")
-            env = dict(os.environ, CI="true", ZEXORA_UI_AUTOTEST=str(root.resolve()), QT_QPA_PLATFORM="xcb", ZEXORA_TEST_LOCALE=locale)
+            env = dict(os.environ, CI="true", ZEXORA_UI_AUTOTEST=str(root.resolve()), QT_QPA_PLATFORM=args.platform, ZEXORA_TEST_LOCALE=locale)
             code = -1
             startup_ms, peak_rss_kib = None, 0
             with (dest / "process.log").open("wb") as log:

@@ -53,6 +53,7 @@
 #include <memory>
 
 #include "Application.h"
+#include "ZexoraFileTasks.h"
 #include "Json.h"
 #include "settings/Setting.h"
 
@@ -240,19 +241,6 @@ void ModFolderPage::updateMods(bool includeDeps, std::vector<ModPlatform::Indexe
         return;
     }
 
-    if (m_instance != nullptr && m_instance->isRunning()) {
-        auto response =
-            CustomMessageBox::selectable(this, tr("Confirm Update"),
-                                         tr("Updating mods while the game is running may cause mod duplication and game crashes.\n"
-                                            "The old files may not be deleted as they are in use.\n"
-                                            "Are you sure you want to do this?"),
-                                         QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                ->exec();
-
-        if (response != QMessageBox::Yes) {
-            return;
-        }
-    }
     auto selection = m_filterModel->mapSelectionToSource(m_ui->treeView->selectionModel()->selection()).indexes();
 
     auto modsList = m_model->selectedResources(selection);
@@ -261,6 +249,8 @@ void ModFolderPage::updateMods(bool includeDeps, std::vector<ModPlatform::Indexe
         modsList = m_model->allResources();
     }
 
+    if (modsList.empty())
+        return;
     ResourceUpdateDialog updateDialog(this, m_instance, m_model, modsList, includeDeps, profile->getModLoadersList(), std::move(releaseTypes));
     updateDialog.checkCandidates();
 
@@ -281,6 +271,8 @@ void ModFolderPage::updateMods(bool includeDeps, std::vector<ModPlatform::Indexe
     }
 
     if (updateDialog.exec() != 0) {
+        if (!zexoraBackupBeforeUpdate(this, *m_instance))
+            return;
         ConcurrentTask tasks("Download Mods", APPLICATION->settings()->get("NumberOfConcurrentDownloads").toInt());
         connect(&tasks, &Task::failed, this,
                 [this](const QString& reason) { CustomMessageBox::selectable(this, tr("Error"), reason, QMessageBox::Critical)->show(); });

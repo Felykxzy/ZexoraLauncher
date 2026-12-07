@@ -9,6 +9,7 @@
 #include <QUuid>
 #include <QSet>
 #include <QCryptographicHash>
+#include "settings/INIFile.h"
 
 inline bool zexoraSafeCopyEntry(const QString& root, const QFileInfo& info, QSet<QString>& seen)
 {
@@ -145,6 +146,19 @@ inline bool zexoraRestoreBackup(const QString& instancesRoot, const QString& sna
             error = QStringLiteral("Copy failed or snapshot changed: ") + rel;
             return false;
         }
+    }
+    INIFile config;
+    const auto configPath = dest.filePath("instance.cfg");
+    if (!config.loadFile(configPath)) {
+        error = QStringLiteral("Cannot read restored instance settings");
+        return false;
+    }
+    config.remove("uuid");
+    config.remove("linkedInstances");
+    config.remove("shortcuts");
+    if (!config.saveFile(configPath)) {
+        error = QStringLiteral("Cannot write restored instance settings");
+        return false;
     }
     const auto finalPath = instances.absoluteFilePath("restored-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
     if (QFileInfo::exists(finalPath) || !QDir().rename(staging.path(), finalPath)) {

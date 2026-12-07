@@ -22,7 +22,8 @@ jobs:
       run:
         shell: bash
     env:
-      BUILD_PLATFORM: zexora-stable
+      BUILD_PLATFORM: zexora-preview
+      ZEXORA_VERSION: 3.2.0-alpha.1
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -85,7 +86,7 @@ jobs:
             cache_exe="$(command -v ccache)"
             compiler_cache=(-D "CMAKE_C_COMPILER_LAUNCHER=$cache_exe" -D "CMAKE_CXX_COMPILER_LAUNCHER=$cache_exe")
           fi
-          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-stable -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D "Launcher_BUILD_PLATFORM=$BUILD_PLATFORM" -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
           python -c 'import os,pathlib; s=pathlib.Path("build/buildconfig/BuildConfig.cpp").read_text(encoding="utf-8"); assert "MSA_CLIENT_ID = " + chr(34) + os.environ["ZEXORA_MSA_CLIENT_ID"] + chr(34) + ";" in s, "Microsoft Client ID was not embedded in BuildConfig"; print("Microsoft Client ID embedded in generated build configuration")'
       - name: Compile
         run: cmake --build --preset default --config Release --parallel 2
@@ -156,7 +157,7 @@ jobs:
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.1.0-${{ matrix.artifact }}
+          name: Zexora-${{ env.ZEXORA_VERSION }}-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -194,7 +195,7 @@ jobs:
             choco install nsis -y --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          python tools/zexora_package_windows.py --tree alpha-install --out packages
+          python tools/zexora_package_windows.py --tree alpha-install --out packages --version $env:ZEXORA_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installer = (Resolve-Path packages/*-Setup.exe).Path
           $dest = Join-Path $env:RUNNER_TEMP 'zexora-installer-test'
@@ -215,9 +216,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.1.0-macOS.dmg
-          hdiutil verify packages/ZexoraLauncher-3.1.0-macOS.dmg
-          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.1.0-macOS.zip
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO "packages/ZexoraLauncher-$ZEXORA_VERSION-macOS.dmg"
+          hdiutil verify "packages/ZexoraLauncher-$ZEXORA_VERSION-macOS.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "packages/ZexoraLauncher-$ZEXORA_VERSION-macOS.zip"
       - name: Rebuild production Linux binary without CI hooks
         if: runner.os == 'Linux'
         run: |
@@ -238,14 +239,13 @@ jobs:
           ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
           ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
           mv install-appdir/sharun install-appdir/AppRun
-          mkappimage install-appdir packages/ZexoraLauncher-3.1.0-Linux-x86_64.AppImage
+          mkappimage install-appdir "packages/ZexoraLauncher-$ZEXORA_VERSION-Linux-x86_64.AppImage"
           chmod +x packages/*.AppImage
-          tar -czf packages/ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz -C install-appdir .
+          tar -czf "packages/ZexoraLauncher-$ZEXORA_VERSION-Linux-x86_64.tar.gz" -C install-appdir .
       - name: Upload distribution packages
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Stable-packages-${{ matrix.artifact }}
+          name: Zexora-packages-${{ matrix.artifact }}
           overwrite: true
           path: packages/
           if-no-files-found: error
-

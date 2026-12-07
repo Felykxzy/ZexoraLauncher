@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <QtTest>
+
+#include <QJsonArray>
+#include "zexora/Builder.h"
+#include "zexora/Diagnostics.h"
+#include "zexora/ReleaseDigest.h"
+
+using namespace Zexora::Builder;
+
+namespace {
+QJsonObject version(const QString& id, const QStringList& loaderList, const QJsonArray& dependencies = {})
+{
+    const QJsonObject file{ { "filename", id + ".jar" },
+        { "url", "https://cdn.modrinth.com/data/example/versions/1/" + id + ".jar" },
+        { "hashes", QJsonObject{ { "sha1", QString(40, 'a') }, { "sha512", QString(128, 'b') } } },
+        { "size", 150 }, { "primary", true } };
+    return { { "id", id + "1" }, { "project_id", id }, { "version_type", "release" },
+             { "game_versions", QJsonArray{ "1.21.1" } }, { "loaders", QJsonArray::fromStringList(loaderList) },
+             { "files", QJsonArray{ file } }, { "dependencies", dependencies } };
+}
+
+struct Catalog {
+    QJsonObject a = version("a", { "neoforge", "fabric" }, QJsonArray{ QJsonObject{ { "project_id", "b" }, { "dependency_type", "required" } } });
+    QJsonObject b = version("b", { "fabric" });
+    QJsonArray hits{ QJsonObject{ { "slug", "a" }, { "title", "Mod A" }, { "description", "Improves rendering." } } };
+
+    CatalogRequest callback()
+    {
+        return [this](Source source, const QString& path, const QUrlQuery& query) -> Result<QJsonDocument> {
+            if (source == Source::Metadata) {
+                QJsonObject item{ { "version", "0.2.0" }, { "type", "release" }, { "releaseTime", "2026-01-01" } };
+                if (path.startsWith("net.fabricmc.intermediary")) {
+                    item.insert("version", "1.21.1");
+                } else if (path.startsWith("net.fabricmc.fabric-loader")) {
+                    item.insert("requires", QJsonArray{ QJsonObject{ { "uid", "net.fabricmc.intermediary" } } });
+                } else {
+                    item.insert("requires", QJsonArray{ QJsonObject{ { "uid", "net.minecraft" }, { "equals", "1.21.1" } } });
+                }
+                return QJsonDocument(QJsonObject{ { "versions", QJsonArray{ item } } });
+            }
+            if (path == "project/a/version")
+                return QJsonDocument(QJsonArray{ a });
+            if (path == "project/b/version")
+                return QJsonDocument(QJsonArray{ b });
+            if (path == "version/b1")
+                return QJsonDocument(b);
+            if (path == "project/a")
+                return QJsonDocument(QJsonObject{ { "id", "a" }, { "title", "Mod A" }, { "project_type", "mod" } });
+            if (path == "project/b")
+                return QJsonDocument(QJsonObject{ { "id", "b" }, { "title", "Mod B" }, { "project_type", "mod" } });
+            if (path == "search" && query.queryItemValue("facets").contains("versions:1.21.1"))
+                return QJsonDocument(QJsonObject{ { "hits", hits } });
+            return std::unexpected(QStringLiteral("Unknown test request: %1").arg(path));
+        };
+    }
+};
+}
+
+class ZexoraBuilderTest : public QObject {
+    Q_OBJECT
+  private slots:
+    void loaderAndRequiredDependency()
+    {
+        Catalog catalog;
+        const auto pack = resolve({ "a" }, { "1.21.1", {}, {} }, catalog.callback());
+        QVERIFY2(pack, qPrintable(pack ? QString() : pack.error()));
+        QCOMPARE(pack->loader, QStringLiteral("Fabric"));
+        QCOMPARE(pack->dependencies, QStringList{ "Mod B" });
+        QCOMPARE(pack->manifest.value("files").toArray().size(), 2);
+        QCOMPARE(pack->manifest.value("dependencies").toObject().value("fabric-loader").toString(), QString("0.2.0"));
+        auto manual = resolve({ "a" }, { "1.21.1", "neoforge", {} }, catalog.callback());
+        QVERIFY(!manual);
+        QVERIFY(manual.error().contains("Mod B"));
+        const auto duplicateRoot = resolve({ "a", "b" }, { "1.21.1", "fabric", "0.2.0" }, catalog.callback());
+        QVERIFY(duplicateRoot && duplicateRoot->dependencies.isEmpty());
+    }
+
+    void refusesDeclaredConflictAndUnsafeFile()
+    {
+        Catalog catalog;
+        catalog.a.insert("dependencies", QJsonArray{ QJsonObject{ { "project_id", "b" }, { "dependency_type", "incompatible" } } });
+        auto pack = resolve({ "a", "b" }, { "1.21.1", "fabric", {} }, catalog.callback());
+        QVERIFY(!pack);
+        QVERIFY(pack.error().contains("Mod A") && pack.error().contains("Mod B"));
+
+        auto file = catalog.a.value("files").toArray().first().toObject();
+        file.insert("filename", "../a.jar");
+        catalog.a.insert("files", QJsonArray{ file });
+        QVERIFY(!resolve({ "a" }, { "1.21.1", "fabric", {} }, catalog.callback()));
+    }
+
+    void searchAndCloudSelection()
+    {
+        Catalog catalog;
+        const Options options{ "1.21.1", "fabric", {}, 12 };
+        const auto mods = search("Mod A", options, catalog.callback());
+        QVERIFY(mods && mods->size() == 1);
+        QCOMPARE(mods->first().description, QStringLiteral("Improves rendering."));
+        const auto planner = [](const QUrl& url, const QByteArray& bytes) -> Result<QJsonDocument> {
+            if (url.scheme() != "https" || QJsonDocument::fromJson(bytes).object().value("want").toInt() != 12)
+                return std::unexpected(QStringLiteral("Unexpected request"));
+            const QJsonObject message{ { "content", QStringLiteral(R"({"mods":["Mod A","Unlisted Mod"]})") } };
+            return QJsonDocument(QJsonObject{ { "choices", QJsonArray{ QJsonObject{ { "message", message } } } } });
+        };
+        const auto result = suggest("a performance pack", options, Planner::Cloud, {}, catalog.callback(), planner);
+        QVERIFY(result && result->size() == 1);
+        QCOMPARE(result->first().slug, QStringLiteral("a"));
+    }
+
+    void releaseChecksumAndReportPrivacy()
+    {
+        const auto hex = QByteArray(64, 'A');
+        const auto digest = QByteArray::fromHex(hex);
+        QCOMPARE(Zexora::releaseDigest(hex + " *setup.exe\r\n", "setup.exe"), digest);
+        QVERIFY(Zexora::releaseDigest(QByteArray(64, 'x') + "  setup.exe\n", "setup.exe").isEmpty());
+        QVERIFY(Zexora::releaseDigest(hex + "  setup.exe\n" + hex + "  setup.exe\n", "setup.exe").isEmpty());
+        QVERIFY(Zexora::releaseDigest(hex + "  other-setup.exe\n", "setup.exe").isEmpty());
+        const auto report = Zexora::reportLogEvents("token=secret-123\nC:/Users/name/private.log\nOutOfMemoryError: Java heap space\n");
+        QCOMPARE(report, QStringLiteral("java-heap"));
+    }
+};
+
+QTEST_GUILESS_MAIN(ZexoraBuilderTest)
+#include "ZexoraBuilder_test.moc"

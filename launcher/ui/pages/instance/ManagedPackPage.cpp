@@ -21,6 +21,7 @@
 #include "InstanceTask.h"
 #include "Markdown.h"
 #include "StringUtils.h"
+#include "ZexoraStrings.h"
 
 #include "ui/InstanceWindow.h"
 #include "ui/dialogs/CustomMessageBox.h"
@@ -480,27 +481,21 @@ void ManagedPackPage::updateFromUrl()
 
 void ManagedPackPage::updatePack(const QUrl& url, bool trusted, const QString& versionID, const QString& versionName)
 {
-    QString confirmMessage;
-    if (versionName.isEmpty()) {
-        confirmMessage =
-            tr("You are about to update the modpack to a new version.\n"
-               "Irreversible changes may be made to the instance's files.\n"
-               "As such, it is strongly recommended to create a backup copy of the instance.\n\n"
-               "Are you sure?");
-    } else {
-        confirmMessage = tr("You are about to update the modpack to version \"%1\".\n"
-                            "Irreversible changes may be made to the instance's files.\n"
-                            "As such, it is strongly recommended to create a backup copy of the instance.\n\n"
-                            "Are you sure?")
-                             .arg(!versionName.isEmpty() ? versionName : versionID);
-    }
-
-    auto response = CustomMessageBox::selectable(this, tr("Confirm Update"), confirmMessage, QMessageBox::Warning,
-                                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                        ->exec();
-    if (response != QMessageBox::Yes) {
+    const auto current = m_inst->getManagedPackVersionName();
+    const auto target = versionName.isEmpty() ? versionID : versionName;
+    QString confirmMessage = zexoraText("Current version: %1\nTarget version: %2",
+        "Текущая версия: %1\nНовая версия: %2", "Поточна версія: %1\nНова версія: %2")
+        .arg(current.isEmpty() ? QStringLiteral("—") : current,
+             target.isEmpty() ? QFileInfo(url.path()).fileName() : target);
+    confirmMessage += QStringLiteral("\n\n") + zexoraText(
+        "Zexora will make a backup before applying the update. Continue?",
+        "Zexora сохранит копию сборки перед обновлением. Продолжить?",
+        "Zexora збереже копію збірки перед оновленням. Продовжити?");
+    QMessageBox confirm(QMessageBox::Question, tr("Confirm Update"), confirmMessage, QMessageBox::Yes | QMessageBox::No, this);
+    confirm.setTextFormat(Qt::PlainText);
+    confirm.setDefaultButton(QMessageBox::No);
+    if (confirm.exec() != QMessageBox::Yes)
         return;
-    }
 
     QMap<QString, QString> extraInfo;
     // NOTE: Don't use 'm_pack.id' here, since we didn't completely parse all the metadata for the pack, including this field.

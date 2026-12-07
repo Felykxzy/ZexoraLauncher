@@ -146,7 +146,7 @@ class Library {
     // Get a list of downloads for this library
     QList<Net::Request::Ptr> getDownloads(const RuntimeContext& runtimeContext,
                                              class HttpMetaCache* cache,
-                                             QStringList& failedLocalFiles,
+                                             QStringList& problems,
                                              const QString& overridePath) const;
 
     QString getCompatibleNative(const RuntimeContext& runtimeContext) const;

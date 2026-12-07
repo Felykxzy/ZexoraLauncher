@@ -40,12 +40,14 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "InstanceImportTask.h"
 #include "updater/ZexoraReleaseCheck.h"
 #include "ZexoraStrings.h"
-#include "ZexoraDoctor.h"
+#include "zexora/Diagnostics.h"
 #include "ZexoraBackup.h"
 #include "ZexoraTools.h"
-#include "ZexoraBuilderExperimental.h"
+#include "zexora/BuilderDialog.h"
+#include "zexora/Showcase.h"
 #include "ZexoraHorizon.h"
 #include "FileSystem.h"
 
@@ -263,7 +265,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             APPLICATION->settings()->set("ZexoraDiscordPresence", enabled);
         });
         auto* doctorAction = ui->helpMenu->addAction(QStringLiteral("Zexora Doctor"));
-        connect(doctorAction, &QAction::triggered, this, [this] { zexoraDoctor(this); });
+        connect(doctorAction, &QAction::triggered, this, [this] { zexoraDoctor(this, m_selectedInstance); });
+        auto* reportAction = ui->helpMenu->addAction(zexoraText("Prepare support report", "Подготовить отчёт об ошибке", "Підготувати звіт про помилку"));
+        reportAction->setObjectName(QStringLiteral("actionZexoraReport"));
+        connect(reportAction, &QAction::triggered, this, [this] { zexoraSupportReport(this, m_selectedInstance); });
         auto* backupMenu = ui->helpMenu->addMenu(zexoraText("Zexora backups", "Резервные копии Zexora", "Резервні копії Zexora"));
         auto* createBackup = backupMenu->addAction(zexoraText("Back up selected instance", "Копировать выбранную сборку", "Копіювати вибрану збірку"));
         connect(createBackup, &QAction::triggered, this, [this] {
@@ -322,13 +327,23 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
             }
         });
         auto* toolsMenu = ui->helpMenu->addMenu(zexoraText("Zexora tools", "Инструменты Zexora", "Інструменти Zexora"));
+        auto* showcase = toolsMenu->addAction(zexoraText("Instance showcase", "Витрина сборок", "Вітрина збірок"));
+        showcase->setObjectName(QStringLiteral("actionZexoraShowcase"));
+        connect(showcase, &QAction::triggered, this, [this] { zexoraShowcase(this, *APPLICATION->instances()); });
         auto* builderAction = toolsMenu->addAction(QStringLiteral("AI Builder"));
+        builderAction->setObjectName(QStringLiteral("actionZexoraBuilder"));
         connect(builderAction, &QAction::triggered, this, [this] {
-            Q_INIT_RESOURCE(zexora_tools);
             QTemporaryDir temp;
             if (!temp.isValid()) return;
-            const auto pack = zexoraBuildPack(this, temp.filePath(QStringLiteral("zexora.mrpack")));
-            if (!pack.isEmpty()) addInstance(QUrl::fromLocalFile(pack).toString(), {});
+            const auto pack = temp.filePath(QStringLiteral("zexora.mrpack"));
+            const auto name = zexoraBuildPack(this, *APPLICATION->network(), pack);
+            if (name.isEmpty())
+                return;
+            auto* import = new InstanceImportTask(QUrl::fromLocalFile(pack), false, this);
+            import->setName(name);
+            import->setIcon(QStringLiteral("default"));
+            import->setGroup(APPLICATION->settings()->get("LastUsedGroupForNewInstance").toString());
+            instanceFromInstanceTask(import);
         });
         auto* horizonAction = toolsMenu->addAction(QStringLiteral("Horizon (Rust)"));
         connect(horizonAction, &QAction::triggered, this, [this] {

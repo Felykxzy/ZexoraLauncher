@@ -176,6 +176,9 @@ inline void scheduleZexoraAutoTest(Application& app)
             ok = zexoraTestDialog(window, "actionManageAccounts", "PageDialog", "03-accounts") && ok;
             ok = zexoraTestDialog(window, "actionAbout", "AboutDialog", "04-about") && ok;
             ok = zexoraTestDialog(window, "actionAddInstance", "NewInstanceDialog", "05-create-instance") && ok;
+            ok = zexoraTestDialog(window, "actionZexoraBuilder", "QDialog", "07-builder") && ok;
+            ok = zexoraTestDialog(window, "actionZexoraShowcase", "QDialog", "08-showcase") && ok;
+            ok = zexoraTestDialog(window, "actionZexoraReport", "QDialog", "09-support-report") && ok;
             qInfo() << "AutoTest result:" << (ok ? "PASS" : "FAIL");
             QCoreApplication::exit(ok ? 0 : 1);
         });

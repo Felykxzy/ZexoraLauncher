@@ -110,7 +110,7 @@ void ModrinthCreationTask::executeTask()
             for (auto oldFilesIterator = oldFiles.begin(); oldFilesIterator != oldFiles.end();) {
                 const auto& oldFile = *oldFilesIterator;
 
-                if (oldFile.hash == file.hash) {
+                if (oldFile.path == file.path && oldFile.hash == file.hash) {
                     qDebug() << "Removed file at" << file.path << "from list of downloads";
                     filesIterator = m_files.erase(filesIterator);
                     oldFilesIterator = oldFiles.erase(oldFilesIterator);
@@ -126,6 +126,40 @@ void ModrinthCreationTask::executeTask()
             }
         }
 
+        const auto oldOverrides = Override::readOverrides("overrides", oldIndexFolder);
+        const auto oldClientOverrides = Override::readOverrides("client-overrides", oldIndexFolder);
+        const auto title = zexoraText("Preview pack update", "Предпросмотр обновления сборки", "Перегляд оновлення збірки");
+        const auto summary = zexoraText(
+            "Files to download: %1. Old files to replace or remove: %2.",
+            "Файлов к загрузке: %1. Старых файлов к замене или удалению: %2.",
+            "Файлів до завантаження: %1. Старих файлів до заміни або видалення: %2.")
+            .arg(m_files.size()).arg(oldFiles.size());
+        QStringList details;
+        const auto listFiles = [&details](const QString& heading, const auto& files) {
+            if (files.empty())
+                return;
+            details.append(heading);
+            for (const auto& file : files) {
+                if constexpr (std::same_as<std::decay_t<decltype(file)>, QString>)
+                    details.append(file);
+                else
+                    details.append(file.path);
+            }
+            details.append(QString());
+        };
+        listFiles(zexoraText("Download", "Загрузка", "Завантаження"), m_files);
+        listFiles(zexoraText("Replace or remove", "Замена или удаление", "Заміна або видалення"), oldFiles);
+        const auto overrideHeading = zexoraText("Configuration from the old pack", "Настройки из старой сборки", "Налаштування зі старої збірки");
+        listFiles(overrideHeading, oldOverrides + oldClientOverrides);
+        QMessageBox preview(QMessageBox::Question, title, summary, QMessageBox::Yes | QMessageBox::Cancel, m_parent);
+        preview.setTextFormat(Qt::PlainText);
+        preview.setDetailedText(details.join('\n'));
+        preview.setDefaultButton(QMessageBox::Cancel);
+        if (preview.exec() != QMessageBox::Yes) {
+            emitAborted();
+            return;
+        }
+
         QDir oldMinecraftDir(inst->gameRoot());
 
         // Some files were removed from the old version, and some will be downloaded in an updated version,
@@ -139,12 +173,10 @@ void ModrinthCreationTask::executeTask()
         // We will remove all the previous overrides, to prevent duplicate files!
         // TODO: Currently 'overrides' will always override the stuff on update. How do we preserve unchanged overrides?
         // FIXME: We may want to do something about disabled mods.
-        auto oldOverrides = Override::readOverrides("overrides", oldIndexFolder);
         for (const auto& entry : oldOverrides) {
             scheduleToDelete(m_parent, oldMinecraftDir, entry);
         }
 
-        auto oldClientOverrides = Override::readOverrides("client-overrides", oldIndexFolder);
         for (const auto& entry : oldClientOverrides) {
             scheduleToDelete(m_parent, oldMinecraftDir, entry);
         }

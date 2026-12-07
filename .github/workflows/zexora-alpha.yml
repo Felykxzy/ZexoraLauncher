@@ -1,7 +1,7 @@
-name: Zexora Stable — build and test
+name: Zexora — build and test
 on:
   push:
-    branches: [develop, prepare/stable]
+    branches: [develop, prepare/stable, experimental/3.2.0-alpha.1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,8 @@ jobs:
       run:
         shell: bash
     env:
-      BUILD_PLATFORM: zexora-stable
+      BUILD_PLATFORM: zexora-preview
+      ZEXORA_VERSION: 3.2.0-alpha.1
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -89,7 +90,7 @@ jobs:
             cache_exe="$(command -v ccache)"
             compiler_cache=(-D "CMAKE_C_COMPILER_LAUNCHER=$cache_exe" -D "CMAKE_CXX_COMPILER_LAUNCHER=$cache_exe")
           fi
-          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D Launcher_BUILD_PLATFORM=zexora-stable -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D "Launcher_BUILD_PLATFORM=$BUILD_PLATFORM" -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
           python -c 'import os,pathlib; s=pathlib.Path("build/buildconfig/BuildConfig.cpp").read_text(encoding="utf-8"); assert "MSA_CLIENT_ID = " + chr(34) + os.environ["ZEXORA_MSA_CLIENT_ID"] + chr(34) + ";" in s, "Microsoft Client ID was not embedded in BuildConfig"; print("Microsoft Client ID embedded in generated build configuration")'
       - name: Compile
         run: cmake --build --preset default --config Release --parallel 2
@@ -173,12 +174,10 @@ jobs:
           PY
       - name: Migration converter tests
         run: python tools/zexora_migrate.py --self-test
-      - name: Builder resolver and local model fixtures
-        run: python tools/zexora_builder.py --self-test
       - name: Upload unsigned development artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-3.1.0-${{ matrix.artifact }}
+          name: Zexora-${{ env.ZEXORA_VERSION }}-${{ matrix.artifact }}
           path: alpha-install/
           if-no-files-found: error
 
@@ -216,7 +215,7 @@ jobs:
             choco install nsis -y --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          python tools/zexora_package_windows.py --tree alpha-install --out packages
+          python tools/zexora_package_windows.py --tree alpha-install --out packages --version $env:ZEXORA_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installer = (Resolve-Path packages/*-Setup.exe).Path
           $dest = Join-Path $env:RUNNER_TEMP 'zexora-installer-test'
@@ -250,9 +249,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           ditto "$app" "dmg-root/Zexora Launcher.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO packages/ZexoraLauncher-3.1.0-macOS.dmg
-          hdiutil verify packages/ZexoraLauncher-3.1.0-macOS.dmg
-          ditto -c -k --sequesterRsrc --keepParent "$app" packages/ZexoraLauncher-3.1.0-macOS.zip
+          hdiutil create -volname "Zexora Launcher" -srcfolder dmg-root -ov -format UDZO "packages/ZexoraLauncher-$ZEXORA_VERSION-macOS.dmg"
+          hdiutil verify "packages/ZexoraLauncher-$ZEXORA_VERSION-macOS.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "packages/ZexoraLauncher-$ZEXORA_VERSION-macOS.zip"
       - name: Rebuild production Linux binary without CI hooks
         if: runner.os == 'Linux'
         run: |
@@ -273,99 +272,101 @@ jobs:
           ln -s share/applications/io.github.felykxzy.ZexoraLauncher.desktop install-appdir/
           ln -s share/icons/hicolor/256x256/apps/io.github.felykxzy.ZexoraLauncher.png install-appdir/
           mv install-appdir/sharun install-appdir/AppRun
-          mkappimage install-appdir packages/ZexoraLauncher-3.1.0-Linux-x86_64.AppImage
+          mkappimage install-appdir "packages/ZexoraLauncher-$ZEXORA_VERSION-Linux-x86_64.AppImage"
           chmod +x packages/*.AppImage
-          tar -czf packages/ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz -C install-appdir .
+          tar -czf "packages/ZexoraLauncher-$ZEXORA_VERSION-Linux-x86_64.tar.gz" -C install-appdir .
       - name: Upload distribution packages
         uses: actions/upload-artifact@v4
         with:
-          name: Zexora-Stable-packages-${{ matrix.artifact }}
+          name: Zexora-packages-${{ matrix.artifact }}
           overwrite: true
           path: packages/
           if-no-files-found: error
 
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && (github.event.head_commit.message == 'Release Zexora 3.1.0 Stable after successful CI')
+
+  checksums:
     needs: build
     runs-on: ubuntu-24.04
-    concurrency:
-      group: zexora-release-v3.1.0
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: v3.1.0
-      TARGET: ${{ github.sha }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Zexora-Stable-packages-*
+          pattern: Zexora-packages-*
           merge-multiple: true
-          path: release
-      - name: Publish verified packages only after all three platforms pass
+          path: packages
+      - name: Generate SHA-256 manifests
+        working-directory: packages
+        shell: bash
         run: |
           set -euo pipefail
-          cd release
-          files=(ZexoraLauncher-3.1.0-Windows-x64-Setup.exe ZexoraLauncher-3.1.0-Windows-x64.zip ZexoraLauncher-3.1.0-Linux-x86_64.AppImage ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz)
+          shopt -s nullglob
+          win_linux=(*-Windows-x64-Setup.exe *-Windows-x64.zip *-Linux-x86_64.AppImage *-Linux-x86_64.tar.gz)
+          macos=(*-macOS.dmg *-macOS.zip)
+          test "${#win_linux[@]}" -eq 4
+          test "${#macos[@]}" -eq 2
+          sha256sum "${win_linux[@]}" > SHA256SUMS.txt
+          sha256sum "${macos[@]}" > SHA256SUMS-macOS.txt
+          sha256sum -c SHA256SUMS.txt
+          sha256sum -c SHA256SUMS-macOS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zexora-all-platform-packages
+          path: packages/
+          if-no-files-found: error
+
+  publish-preview:
+    if: github.repository == 'Felykxzy/ZexoraLauncher' && github.ref == 'refs/heads/experimental/3.2.0-alpha.1'
+    needs: checksums
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v3.2.0-alpha.1
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Zexora-all-platform-packages
+          path: packages
+      - name: Publish verified alpha packages
+        working-directory: packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          sha256sum -c SHA256SUMS-macOS.txt
+          prefix="ZexoraLauncher-${TAG#v}"
+          files=("$prefix-Windows-x64-Setup.exe" "$prefix-Windows-x64.zip"
+                 "$prefix-Linux-x86_64.AppImage" "$prefix-Linux-x86_64.tar.gz"
+                 "$prefix-macOS.dmg" "$prefix-macOS.zip" SHA256SUMS.txt SHA256SUMS-macOS.txt)
           for file in "${files[@]}"; do test -s "$file"; done
-          sha256sum "${files[@]}" > SHA256SUMS.txt
-          mac=(ZexoraLauncher-3.1.0-macOS.dmg ZexoraLauncher-3.1.0-macOS.zip)
-          for file in "${mac[@]}"; do test -s "$file"; done
-          sha256sum "${mac[@]}" > SHA256SUMS-macOS.txt
-          files+=("${mac[@]}" SHA256SUMS.txt SHA256SUMS-macOS.txt)
-          SOURCE_SHA="$TARGET"
-          verify_tag() {
-            local sha
-            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)"
-            if [ "$sha" != "$TARGET" ] && [ "$sha" != "$SOURCE_SHA" ]; then
-              echo "::error::Existing release tag does not point to an approved source revision."
-              return 1
-            fi
-          }
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            verify_tag
-            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)" = false
-            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .draft)" = false
-          else
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
-              verify_tag
-            fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Zexora 3.1.0 Stable" --notes "AI Builder supports cloud suggestions, manual selection, and automatic mod-loader matching. Python 3 is required for Builder. Link an installed Horizon (Rust) instance to launch it from the first library tile. Stable uses the existing 3.0.0 data directory. Alpha profiles remain separate. Windows setup, ZIP, universal macOS packages and Linux x64 packages are included. Windows and Linux packages are unsigned. macOS is ad-hoc signed. Real macOS gameplay has not been verified." "${files[@]}"
-            verify_tag
+
+          release_fields=tagName,targetCommitish,isPrerelease,isDraft
+          if ! release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json "$release_fields"); then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --draft --prerelease --latest=false --title "Zexora 3.2.0 Alpha 1" --notes-file - <<'NOTES'
+          Тестовая версия Zexora 3.2.0-alpha.1
+
+          - AI Builder на C++ работает без Python, показывает описание мода и позволяет выбрать лимит рекомендаций.
+          - Builder проверяет совместимость модов и добавляет обязательные зависимости перед импортом.
+          - В сборке есть обновлённый Doctor, витрина сборок и предпросмотр обновлений модпаков.
+
+          Для теста на Windows распакуйте ZIP в отдельную папку и запустите zexoralauncher.exe. ZIP хранит данные рядом с лаунчером.
+          Для Linux и macOS можно выбрать отдельную папку данных параметром `--dir`.
+
+          Пакеты прошли CI для Windows x64, Linux x64 и macOS. Версия для macOS собрана для Intel и Apple Silicon.
+          Ручная игра с произвольными модами, вход через Microsoft и FPS на пользовательских ПК требуют отдельной проверки.
+          Контрольные суммы для пакетов приложены.
+          NOTES
+            release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json "$release_fields")
           fi
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../before.json
-          for file in "${files[@]}"; do
-            expected="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
-            actual="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$file\") | .digest")"
-            if [ -z "$actual" ]; then
-              gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY"
-            elif [ "$actual" != "$expected" ]; then
-              echo "::error::Existing asset differs: $file. Refusing overwrite."
-              exit 1
-            fi
-            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$file\") | .digest")" = "$expected"
-          done
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > ../after.json
-          python - <<'PY'
-          import json, os
-          before=json.load(open("../before.json"))
-          after=json.load(open("../after.json"))
-          old={a["name"]:(a["id"],a["digest"]) for a in before["assets"]}
-          new={a["name"]:(a["id"],a["digest"]) for a in after["assets"]}
-          assert all(new.get(n)==v for n,v in old.items()), "Existing assets changed"
-          notes=["Zexora 3.1.0 Stable", "", "Platform availability (verified CI):"]
-          groups={
-              "Windows x64": ["ZexoraLauncher-3.1.0-Windows-x64-Setup.exe","ZexoraLauncher-3.1.0-Windows-x64.zip","SHA256SUMS.txt"],
-              "Linux x64": ["ZexoraLauncher-3.1.0-Linux-x86_64.AppImage","ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz","SHA256SUMS.txt"],
-              "macOS universal (Intel and Apple Silicon)": ["ZexoraLauncher-3.1.0-macOS.dmg","ZexoraLauncher-3.1.0-macOS.zip","SHA256SUMS-macOS.txt"],
-          }
-          for label, files in groups.items():
-              assert all(n in new for n in files), "Missing platform assets: "+label
-              notes.append("- "+label+": available")
-          notes += ["", "Tested commit: " + os.environ["TARGET"], "AI Builder supports cloud suggestions, manual selection, and automatic mod-loader matching. Python 3 is required for Builder. Link an installed Horizon (Rust) instance to launch it from the first library tile. Stable uses the existing 3.0.0 data directory. Alpha profiles remain separate. Windows setup, ZIP, universal macOS packages and Linux x64 packages are included. Windows and Linux packages are unsigned. macOS is ad-hoc signed. Real macOS gameplay has not been verified."]
-          open("../notes.md","w").write("\n".join(notes)+"\n")
-          PY
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
-          echo "Verified packages published without replacing existing assets." >> "$GITHUB_STEP_SUMMARY"
+          jq -e --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
+            '.tagName == $tag and .isPrerelease and .targetCommitish == $sha' <<<"$release"
+          if [ "$(jq -r .isDraft <<<"$release")" = true ]; then
+            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          fi
+
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          diff -u <(printf '%s\n' "${files[@]}" | sort) <(
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.state == "uploaded") | .name' | sort
+          )

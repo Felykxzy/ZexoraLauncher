@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Zexora — лаунчер Minecraft Java Edition на основе Prism Launcher. Установщики для Windows, Linux и macOS.">
+  <title>Zexora Launcher — Скачать</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#top">Zexora</a>
+    <nav aria-label="Разделы страницы">
+      <a href="#download">Скачать</a>
+      <a href="#compare">Сравнение</a>
+      <a href="https://github.com/Felykxzy/ZexoraLauncher">Исходники</a>
+    </nav>
+  </header>
+  <main id="top">
+    <section class="hero" aria-labelledby="title">
+      <p class="platform">Minecraft Java Edition</p>
+      <h1 id="title">Zexora Launcher</h1>
+      <p class="intro">Собирай модпаки, запускай Minecraft и храни отдельные миры и настройки для каждой сборки. Zexora основан на Prism Launcher.</p>
+      <a class="primary" href="#download">Выбрать платформу</a>
+    </section>
+    <section id="download" aria-labelledby="download-title">
+      <h2 id="download-title">Скачать Zexora 3.1.0 Stable</h2>
+      <div class="cards">
+        <article>
+          <h3>Windows</h3>
+          <p>64-битная версия</p>
+          <a class="primary" href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/ZexoraLauncher-3.1.0-Windows-x64-Setup.exe">Скачать Setup</a>
+          <a href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/ZexoraLauncher-3.1.0-Windows-x64.zip">Архив ZIP</a>
+        </article>
+        <article>
+          <h3>Linux</h3>
+          <p>64-битная версия</p>
+          <a class="primary" href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/ZexoraLauncher-3.1.0-Linux-x86_64.AppImage">Скачать AppImage</a>
+          <a href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/ZexoraLauncher-3.1.0-Linux-x86_64.tar.gz">Архив tar.gz</a>
+        </article>
+        <article>
+          <h3>macOS</h3>
+          <p>Intel и Apple Silicon</p>
+          <a class="primary" href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/ZexoraLauncher-3.1.0-macOS.dmg">Скачать DMG</a>
+          <a href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/ZexoraLauncher-3.1.0-macOS.zip">Архив ZIP</a>
+        </article>
+      </div>
+      <p>В этой версии для AI Builder нужен Python 3. Функцию Horizon (Rust) можно подключить к уже установленной сборке Horizon.</p>
+      <details>
+        <summary>Как проверить скачанный файл</summary>
+        <p>Открой файл контрольных сумм, найди строку своего установщика и сравни хеш с результатом команды.</p>
+        <p>Windows, PowerShell</p>
+        <pre><code>Get-FileHash .\ZexoraLauncher-3.1.0-Windows-x64-Setup.exe -Algorithm SHA256</code></pre>
+        <p>Linux</p>
+        <pre><code>sha256sum ZexoraLauncher-3.1.0-Linux-x86_64.AppImage</code></pre>
+        <p>macOS</p>
+        <pre><code>shasum -a 256 ZexoraLauncher-3.1.0-macOS.dmg</code></pre>
+        <p><a href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/SHA256SUMS.txt">SHA-256 для Windows и Linux</a>
+          · <a href="https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/SHA256SUMS-macOS.txt">SHA-256 для macOS</a></p>
+      </details>
+      <p><a href="https://github.com/Felykxzy/ZexoraLauncher/releases">Все релизы на GitHub</a></p>
+    </section>
+    <section id="compare" aria-labelledby="compare-title">
+      <h2 id="compare-title">Zexora 3.1.0 и Prism Launcher</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Возможность</th><th scope="col">Zexora 3.1.0</th><th scope="col">Prism Launcher</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Отдельные сборки, моды и версии Java</th><td>Есть</td><td>Есть</td></tr>
+            <tr><th scope="row">AI Builder для Modrinth</th><td>Поиск рекомендаций и подбор загрузчика</td><td>Использует свой каталог модов</td></tr>
+            <tr><th scope="row">Horizon (Rust)</th><td>Плитка для запуска установленного Horizon</td><td>Обычная библиотека сборок</td></tr>
+            <tr><th scope="row">Zexora Doctor</th><td>Подсказки по журналу ошибок</td><td>Журналы запуска и диагностика Prism</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span>Независимый форк Prism Launcher · GPL-3.0</span>
+    <a href="https://github.com/Felykxzy/ZexoraLauncher/blob/develop/COPYING.md">Авторы и лицензии</a>
+  </footer>
+</body>
+</html>

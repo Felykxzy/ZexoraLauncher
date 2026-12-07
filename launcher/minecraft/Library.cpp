@@ -38,6 +38,8 @@
 #include "net/Request.h"
 
 #include <BuildConfig.h>
+#include <QCoreApplication>
+#include <QRegularExpression>
 #include <FileSystem.h>
 #include <net/ApiRequest.h>
 #include <net/ChecksumValidator.h>
@@ -101,13 +103,13 @@ void Library::getApplicableFiles(const RuntimeContext& runtimeContext,
  *
  * @param runtimeContext The current runtime context.
  * @param cache Pointer to the HTTP meta cache.
- * @param failedLocalFiles List to store paths for failed local files.
+ * @param problems Missing local files or invalid checksum metadata.
  * @param overridePath Optional path to override the default storage path.
  * @return QList<Net::Request::Ptr> List of download requests.
  */
 QList<Net::Request::Ptr> Library::getDownloads(const RuntimeContext& runtimeContext,
                                                   class HttpMetaCache* cache,
-                                                  QStringList& failedLocalFiles,
+                                                  QStringList& problems,
                                                   const QString& overridePath) const
 {
     QList<Net::Request::Ptr> out;
@@ -115,24 +117,56 @@ QList<Net::Request::Ptr> Library::getDownloads(const RuntimeContext& runtimeCont
     bool local = isLocal();
 
     // Lambda function to check if a local file exists
-    auto check_local_file = [overridePath, &failedLocalFiles](QString storage) {
+    auto check_local_file = [overridePath, &problems](QString storage) {
         QFileInfo fileinfo(storage);
         QString fileName = fileinfo.fileName();
         auto fullPath = FS::PathCombine(overridePath, fileName);
         QFileInfo localFileInfo(fullPath);
         if (!localFileInfo.exists()) {
-            failedLocalFiles.append(localFileInfo.filePath());
+            problems.append(localFileInfo.filePath());
             return false;
         }
         return true;
     };
 
-    // Lambda function to add a download request
-    auto add_download = [this, local, check_local_file, cache, stale, &out](QString storage, QString url, QString sha1) {
+    const auto group = rawName().groupId();
+    const bool forgeLibrary = group == "net.minecraftforge" || group.startsWith("net.minecraftforge.")
+        || group == "net.neoforged" || group.startsWith("net.neoforged.");
+    const bool installer = forgeLibrary && rawName().classifier() == "installer";
+
+    auto add_download = [&](QString storage, QString url, QString sha1) {
         if (local) {
             return check_local_file(storage);
         }
+        static const QRegularExpression digest(QStringLiteral(R"(\A[0-9a-fA-F]{40}\z)"));
+        if ((installer || !sha1.isEmpty()) && !digest.match(sha1).hasMatch()) {
+            problems.append(QCoreApplication::translate("LibrariesTask", "A valid SHA-1 checksum is missing for %1.")
+                                .arg(rawName().serialize()));
+            return false;
+        }
         auto entry = cache->resolveEntry("libraries", storage);
+        if (forgeLibrary && !sha1.isEmpty()) {
+            const auto path = entry->getFullPath();
+            const QFileInfo fileInfo(path);
+            if (fileInfo.isSymLink() || fileInfo.isJunction() || (fileInfo.exists() && !fileInfo.isFile())) {
+                problems.append(QCoreApplication::translate("LibrariesTask", "Invalid cached file for %1.")
+                                    .arg(rawName().serialize()));
+                return false;
+            }
+            QFile file(path);
+            const auto expected = QByteArray::fromHex(sha1.toLatin1());
+            if (file.open(QIODevice::ReadOnly)) {
+                QCryptographicHash hash(QCryptographicHash::Sha1);
+                if (hash.addData(&file) && hash.result() == expected && !stale)
+                    return true;
+            }
+            file.close();
+            // A conditional request could return 304 for a damaged cache entry.
+            auto dl = Net::ApiRequest::makeFile(url, path);
+            dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha1, expected));
+            out.append(dl);
+            return true;
+        }
         if (stale) {
             entry->setStale(true);
         }
@@ -193,6 +227,9 @@ QList<Net::Request::Ptr> Library::getDownloads(const RuntimeContext& runtimeCont
             if (m_mojangDownloads->artifact) {
                 auto artifact = m_mojangDownloads->artifact;
                 add_download(raw_storage, artifact->url, artifact->sha1);
+            } else if (installer && !local) {
+                problems.append(QCoreApplication::translate("LibrariesTask", "Download metadata is missing for %1.")
+                                    .arg(rawName().serialize()));
             } else {
                 qDebug() << "Ignoring java library" << m_name.serialize() << "because it has no artifact";
             }

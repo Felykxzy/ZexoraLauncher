@@ -34,6 +34,8 @@
  */
 
 #include <QTest>
+#include <QCryptographicHash>
+#include <QTemporaryDir>
 #include "Json.h"
 
 #include <FileSystem.h>
@@ -71,6 +73,49 @@ class LibraryTest : public QObject {
         cache->addBase("libraries", QDir("libraries").absolutePath());
         dataDir = QDir(QFINDTESTDATA("testdata/Libraries")).absolutePath();
     }
+    void forgeInstallerChecksCachedFile()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        HttpMetaCache cache;
+        cache.addBase("libraries", temporary.path());
+        const QString coordinate = "net.neoforged:neoforge:21.1.172:installer";
+        const GradleSpecifier artifact(coordinate);
+        const QByteArray content("installer fixture");
+        const auto sha1 = QCryptographicHash::hash(content, QCryptographicHash::Sha1).toHex();
+        const auto makeLibrary = [&](const QString& checksum) {
+            ProblemContainer problems;
+            const QJsonObject download{ { "url", "https://example.invalid/installer.jar" },
+                                        { "sha1", checksum }, { "size", content.size() } };
+            return MojangVersionFormat::libraryFromJson(
+                problems, { { "name", coordinate }, { "downloads", QJsonObject{ { "artifact", download } } } }, "test");
+        };
+        const auto library = makeLibrary(QString::fromLatin1(sha1));
+        QVERIFY2(library, qPrintable(library ? QString() : library.error()));
+        auto entry = cache.resolveEntry("libraries", artifact.toPath());
+        QFile file(entry->getFullPath());
+        QVERIFY(FS::ensureFilePathExists(file.fileName()));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(content), content.size());
+        file.close();
+        entry->setStale(false);
+        QStringList errors;
+        QVERIFY((*library)->getDownloads(dummyContext(), &cache, errors, {}).isEmpty());
+        QVERIFY(errors.isEmpty());
+
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(file.write("changed"), 7);
+        file.close();
+        entry->setStale(false);
+        QCOMPARE((*library)->getDownloads(dummyContext(), &cache, errors, {}).size(), 1);
+        QVERIFY(errors.isEmpty());
+
+        const auto unhashed = makeLibrary(QString());
+        QVERIFY(unhashed);
+        QVERIFY((*unhashed)->getDownloads(dummyContext(), &cache, errors, {}).isEmpty());
+        QCOMPARE(errors.size(), 1);
+    }
+
     void test_legacy()
     {
         RuntimeContext r = dummyContext();

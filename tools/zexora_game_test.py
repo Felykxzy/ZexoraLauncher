@@ -212,6 +212,20 @@ def pack_import(exe, root, out):
         return dict(case="Modrinth import", scope="native mrpack import with verified mod and existing-save sentinel", ok=False, reason=str(exc))
 
 
+def native_builder(exe, root, out):
+    fixture(root, "1.21.1")
+    path = out / "native-builder.log"
+    with path.open("wb") as log:
+        proc = subprocess.run([str(exe), "--dir", str(root)], cwd=root,
+                              env=env_for(root, "builder", "1.21.1"),
+                              stdout=log, stderr=subprocess.STDOUT, timeout=185)
+    screenshot = root / "native-builder.png"
+    if screenshot.is_file():
+        shutil.copy2(screenshot, out / screenshot.name)
+    ok = proc.returncode == 0 and "GameTest BUILDER true true" in path.read_text(errors="replace")
+    return dict(case="Native Builder", scope="C++ UI, real Modrinth lookup and import into library", ok=ok)
+
+
 def backup_test(exe, root, out):
     inst = fixture(root, "1.21.1")
     source = inst / "minecraft/saves/world/level.dat"
@@ -310,6 +324,8 @@ def main():
             results.append(demo(exe, Path(temp), out, name, mc, loader, version))
     with tempfile.TemporaryDirectory(prefix=".zexora-pack-", dir=Path.cwd()) as temp:
         results.append(pack_import(exe, Path(temp), out))
+    with tempfile.TemporaryDirectory(prefix=".zexora-builder-", dir=Path.cwd()) as temp:
+        results.append(native_builder(exe, Path(temp), out))
     with tempfile.TemporaryDirectory(prefix=".zexora-backup-", dir=Path.cwd()) as temp:
         results.append(backup_test(exe, Path(temp), out))
     with tempfile.TemporaryDirectory(prefix=".zexora-migration-", dir=Path.cwd()) as temp:
@@ -319,7 +335,7 @@ def main():
     report = {"commit": os.getenv("GITHUB_SHA"), "results": results,
               "limits": "Official demo startup only: no real account, full-game ownership, world gameplay or third-party mod compatibility tested. The import case checks one real Modrinth file and a generated mrpack; it is not a general compatibility or in-place pack-upgrade guarantee."}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Zexora 3.1.0 Stable — GameTest", "", f"Commit: {report['commit']}", "",
+    lines = ["# Zexora — GameTest", "", f"Commit: {report['commit']}", "",
              "| Case | Scope | Result |", "|---|---|---|"]
     for row in results:
         lines.append(f"| {row['case']} | {row['scope']} | {'PASS' if row['ok'] else 'FAIL'} |")

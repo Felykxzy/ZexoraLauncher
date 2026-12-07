@@ -134,7 +134,7 @@ QString Config::versionString() const
 
 QString Config::printableVersionString() const
 {
-    return versionString();
+    return versionString() + QStringLiteral("@Launcher_VERSION_PRERELEASE@");
 }
 
 QString Config::compilerID() const
