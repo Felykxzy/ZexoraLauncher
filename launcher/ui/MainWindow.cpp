@@ -193,6 +193,26 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     engineAction->setToolTip(zexoraText("Import experimental engine ZIP", "Импорт экспериментальной сборки движка", "Імпорт експериментальної збірки рушія"));
     ui->mainToolBar->insertAction(ui->actionAddInstance, engineAction);
     connect(engineAction, &QAction::triggered, this, [this] {
+        const auto choice = QMessageBox::question(this, QStringLiteral("Zexora Engine"),
+            zexoraText("Download the experimental build automatically? Choose No to import a local ZIP.", "Скачать экспериментальную сборку автоматически? Нет — импорт ZIP.", "Завантажити експериментальну збірку автоматично? Ні — імпорт ZIP."),
+            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (choice == QMessageBox::Cancel) return;
+        if (choice == QMessageBox::Yes) {
+            QString platform;
+#if defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_64)
+            platform = QStringLiteral("windows-latest");
+#elif defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+            platform = QStringLiteral("ubuntu-latest");
+#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_ARM_64)
+            platform = QStringLiteral("macos-14");
+#endif
+            if (platform.isEmpty()) {
+                QMessageBox::warning(this, QStringLiteral("Zexora Engine"), tr("No automatic installer for this platform."));
+                return;
+            }
+            addInstance(QStringLiteral("https://github.com/Felykxzy/ZexoraLauncher/releases/download/zexora-engine-experimental/zexora-engine-%1.zip").arg(platform), {});
+            return;
+        }
         const auto archive = QFileDialog::getOpenFileName(this,
             zexoraText("Choose Zexora Engine archive for your OS", "Выберите архив Zexora Engine для вашей ОС", "Виберіть архів Zexora Engine для вашої ОС"),
             QString(), QStringLiteral("ZIP (*.zip)"));
