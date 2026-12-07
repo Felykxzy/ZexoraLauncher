@@ -1,3 +1,4 @@
+pub mod visibility;
 pub mod parallel;
 pub use parallel::{mesh_batch, recommended_workers};
 pub mod greedy;
