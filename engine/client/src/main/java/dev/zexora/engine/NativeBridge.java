@@ -1,6 +1,7 @@
 package dev.zexora.engine;
 public final class NativeBridge {
  private NativeBridge() {}
+ public static native byte[] buildMesh(short[] blocks);
  public static native int meshIndexCount(short[] blocks);
  public static native int gpuAdapterCount();
  public static native int gpuPipelineProbe();
