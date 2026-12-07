@@ -23,7 +23,7 @@ jobs:
         shell: bash
     env:
       BUILD_PLATFORM: zexora-preview
-      ZEXORA_VERSION: 3.2.0-alpha.2
+      ZEXORA_VERSION: 3.2.0-alpha.3
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
       MACOSX_DEPLOYMENT_TARGET: "13.0"

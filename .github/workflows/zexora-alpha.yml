@@ -1,7 +1,7 @@
 name: Zexora — build and test
 on:
   push:
-    branches: [develop, prepare/stable, experimental/3.2.0-alpha.1, experimental/3.2.0-alpha.2]
+    branches: [develop, prepare/stable, experimental/3.2.0-alpha.1, experimental/3.2.0-alpha.2, experimental/3.2.0-alpha.3]
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
         shell: bash
     env:
       BUILD_PLATFORM: zexora-preview
-      ZEXORA_VERSION: 3.2.0-alpha.2
+      ZEXORA_VERSION: 3.2.0-alpha.3
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
       MACOSX_DEPLOYMENT_TARGET: "13.0"
