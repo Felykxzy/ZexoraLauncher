@@ -29,7 +29,7 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_gpuPipelineProbe(_env
 }
 
 #[no_mangle]
-pub extern "system" fn Java_dev_zexora_engine_NativeBridge_uploadSection(env:JNIEnv,_class:JClass,blocks:JShortArray,tiles:jni::objects::JByteArray)->jint {
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_renderSection(env:JNIEnv,_class:JClass,blocks:JShortArray,tiles:jni::objects::JByteArray)->jni::sys::jbyteArray {
  std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
   if env.get_array_length(&blocks).ok()? as usize != crate::VOLUME || env.get_array_length(&tiles).ok()? != 2048{return None;}
   let mut data=[0i16;crate::VOLUME];
@@ -47,8 +47,9 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_uploadSection(env:JNI
   let matrix=[0.08,0.03,0.02,0., 0.,0.08,-0.02,0., -0.08,0.03,0.02,0., 0.,-0.9,0.4,1.];
   let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:None,contents:&crate::pipeline::scene_bytes(matrix,[0.;4],[0.3,0.8,0.3,0.4]),usage:wgpu::BufferUsages::UNIFORM});
   let bindings=pipeline.bind(&device,&uniform,&view,&sampler);
-  let target=|format|device.create_texture(&wgpu::TextureDescriptor{label:None,size:wgpu::Extent3d{width:256,height:256,depth_or_array_layers:1},mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,format,usage:wgpu::TextureUsages::RENDER_ATTACHMENT,view_formats:&[]});
-  let color=target(wgpu::TextureFormat::Rgba8UnormSrgb).create_view(&Default::default());
+  let target=|format|device.create_texture(&wgpu::TextureDescriptor{label:None,size:wgpu::Extent3d{width:256,height:256,depth_or_array_layers:1},mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,format,usage:wgpu::TextureUsages::RENDER_ATTACHMENT | if format==wgpu::TextureFormat::Rgba8UnormSrgb {wgpu::TextureUsages::COPY_SRC} else {wgpu::TextureUsages::empty()},view_formats:&[]});
+  let color_texture=target(wgpu::TextureFormat::Rgba8UnormSrgb);
+  let color=color_texture.create_view(&Default::default());
   let depth=target(wgpu::TextureFormat::Depth32Float).create_view(&Default::default());
   let mut encoder=device.create_command_encoder(&Default::default());
   let gpu=crate::gpu::GpuMesh::upload(&device,&mesh);
@@ -58,8 +59,17 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_uploadSection(env:JNI
    pass.set_bind_group(0,&bindings,&[]);
    if let Some(ref gpu)=gpu{gpu.draw(&mut pass);}
   }
+  let readback=device.create_buffer(&wgpu::BufferDescriptor{label:Some("Section readback"),size:262144,usage:wgpu::BufferUsages::COPY_DST|wgpu::BufferUsages::MAP_READ,mapped_at_creation:false});
+  encoder.copy_texture_to_buffer(wgpu::TexelCopyTextureInfo{texture:&color_texture,mip_level:0,origin:wgpu::Origin3d::ZERO,aspect:wgpu::TextureAspect::All},wgpu::TexelCopyBufferInfo{buffer:&readback,layout:wgpu::TexelCopyBufferLayout{offset:0,bytes_per_row:Some(1024),rows_per_image:Some(256)}},wgpu::Extent3d{width:256,height:256,depth_or_array_layers:1});
   queue.submit([encoder.finish()]);
   if pollster::block_on(device.pop_error_scope()).is_some(){return None;}
-  i32::try_from(mesh.indices.len()).ok()
- })).ok().flatten().unwrap_or(-1)
+  let slice=readback.slice(..);
+  let (tx,rx)=std::sync::mpsc::channel();
+  slice.map_async(wgpu::MapMode::Read,move |r|{let _=tx.send(r);});
+  let _=device.poll(wgpu::Maintain::Wait);
+  rx.recv().ok()?.ok()?;
+  let pixels=slice.get_mapped_range().to_vec();
+  readback.unmap();
+  env.byte_array_from_slice(&pixels).ok().map(|a|a.into_raw())
+ })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
