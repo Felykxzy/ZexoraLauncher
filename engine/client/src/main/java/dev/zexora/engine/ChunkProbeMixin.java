@@ -14,7 +14,7 @@ public abstract class ChunkProbeMixin {
  @Inject(method="tick",at=@At("TAIL"))
  private void zexora$capture(CallbackInfo ci){
   var client=(MinecraftClient)(Object)this;
-  if(client.world==null || client.player==null){zexora$captured=false;return;}
+  if(client.world==null || client.player==null){zexora$captured=false;SectionPreview.clear();return;}
   if(zexora$captured || EngineRuntime.status()!=EngineRuntime.Status.PROBE_OK)return;
   zexora$captured=true;
   var pos=client.player.getBlockPos();
@@ -30,7 +30,10 @@ public abstract class ChunkProbeMixin {
    System.arraycopy(TextureSource.readTile(Identifier.of("minecraft","textures/block/stone.png"),16),0,tiles,0,1024);
    System.arraycopy(TextureSource.readTile(Identifier.of("minecraft","textures/block/dirt.png"),16),0,tiles,1024,1024);
    int count=NativeBridge.meshIndexCount(blocks);
-   LoggerFactory.getLogger("ZexoraEngine").info("Real section {},{},{}: {} indices, GPU probe {}",bx,by,bz,count,NativeBridge.uploadSection(blocks,tiles));
+   java.util.concurrent.CompletableFuture.supplyAsync(()->NativeBridge.renderSection(blocks,tiles)).whenComplete((pixels,error)->client.execute(()->{
+    if(error!=null){LoggerFactory.getLogger("ZexoraEngine").warn("Native preview failed",error);return;}
+    if(client.world!=null && pixels!=null && pixels.length==262144)SectionPreview.set(pixels);
+   }));
   }catch(Exception|LinkageError e){LoggerFactory.getLogger("ZexoraEngine").warn("Section experiment failed; vanilla remains active",e);}
  }
 }
