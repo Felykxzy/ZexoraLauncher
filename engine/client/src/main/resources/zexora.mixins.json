@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "package": "dev.zexora.engine",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "OptionsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
