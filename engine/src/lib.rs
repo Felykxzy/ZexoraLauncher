@@ -1,3 +1,4 @@
+pub mod pipeline;
 pub mod gpu;
 pub mod visibility;
 pub mod parallel;
