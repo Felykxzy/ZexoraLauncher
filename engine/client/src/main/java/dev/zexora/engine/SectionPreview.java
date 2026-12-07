@@ -15,8 +15,8 @@ public final class SectionPreview {
   NativeImage image=new NativeImage(256,256,false);
   for(int y=0;y<256;y++)for(int x=0;x<256;x++){
    int i=(y*256+x)*4;
-   int abgr=((rgba[i+3]&255)<<24)|((rgba[i+2]&255)<<16)|((rgba[i+1]&255)<<8)|(rgba[i]&255);
-   image.setColor(x,y,abgr);
+   int argb=((rgba[i+3]&255)<<24)|((rgba[i]&255)<<16)|((rgba[i+1]&255)<<8)|(rgba[i+2]&255);
+   image.setColorArgb(x,y,argb);
   }
   texture=new NativeImageBackedTexture(image);
   MinecraftClient.getInstance().getTextureManager().registerTexture(ID,texture);
