@@ -39,7 +39,14 @@ jobs:
           python-version: '3.12'
       - run: cargo test --manifest-path engine/Cargo.toml
       - run: cargo build --release --manifest-path engine/Cargo.toml
-      - run: gradle -p engine/client build
+      - name: Build client with transient dependency retry
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            gradle -p engine/client build && exit 0
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 30))
+          done
       - run: python engine/package_instance.py --mod engine/client/build/libs/zexora-engine-client-0.1.0.jar --native engine/target/release/${{ matrix.native }} --output dist/zexora-engine.zip
       - uses: actions/upload-artifact@v4
         with:
