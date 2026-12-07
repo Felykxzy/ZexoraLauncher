@@ -189,6 +189,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     brandName->setObjectName(QStringLiteral("zexoraBrandName"));
     brandLayout->addWidget(brandName);
     ui->mainToolBar->insertWidget(ui->actionAddInstance, brand);
+    auto* engineAction = new QAction(QStringLiteral("Zexora Engine"), this);
+    engineAction->setToolTip(zexoraText("Import experimental engine ZIP", "Импорт экспериментальной сборки движка", "Імпорт експериментальної збірки рушія"));
+    ui->mainToolBar->insertAction(ui->actionAddInstance, engineAction);
+    connect(engineAction, &QAction::triggered, this, [this] {
+        const auto archive = QFileDialog::getOpenFileName(this,
+            zexoraText("Choose Zexora Engine archive for your OS", "Выберите архив Zexora Engine для вашей ОС", "Виберіть архів Zexora Engine для вашої ОС"),
+            QString(), QStringLiteral("ZIP (*.zip)"));
+        if (!archive.isEmpty()) addInstance(QUrl::fromLocalFile(archive).toString(), {});
+    });
+
     if (auto* button = ui->mainToolBar->widgetForAction(ui->actionAddInstance))
         button->setObjectName(QStringLiteral("zexoraAddButton"));
     if (auto* button = ui->instanceToolBar->widgetForAction(ui->actionLaunchInstance))
