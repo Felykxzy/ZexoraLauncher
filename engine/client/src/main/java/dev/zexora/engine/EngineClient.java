@@ -3,7 +3,7 @@ import net.fabricmc.api.ClientModInitializer;
 import org.slf4j.LoggerFactory;
 public final class EngineClient implements ClientModInitializer {
  @Override public void onInitializeClient() {
-  boolean ready=NativeBridge.probe();
+  var ready=EngineRuntime.initialize(EngineSettings.load());
   LoggerFactory.getLogger("ZexoraEngine").info("Native mesh probe: {}; vanilla renderer remains active",ready);
  }
 }
