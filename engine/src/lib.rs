@@ -1,3 +1,4 @@
+mod bridge;
 pub mod pipeline;
 pub mod gpu;
 pub mod visibility;
