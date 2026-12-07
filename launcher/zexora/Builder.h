@@ -40,6 +40,16 @@ enum class Planner { Cloud, Local };
 using CatalogRequest = std::function<Result<QJsonDocument>(Source, const QString&, const QUrlQuery&)>;
 using PlanRequest = std::function<Result<QJsonDocument>(const QUrl&, const QByteArray&)>;
 
+// The built-in Zexora pack: fixed Minecraft version, loader and mod list.
+// `attempts` go from the full list to a smaller safe one; the first that resolves wins.
+struct PinnedPack {
+    QString name;
+    QString minecraft;
+    QString loader;
+    QList<QStringList> attempts;
+};
+
+const PinnedPack& pinnedPack();
 const QStringList& loaders();
 QString loaderName(const QString& loader);
 Result<QList<Mod>> search(const QString& query, const Options& options, const CatalogRequest& request);

@@ -3,7 +3,7 @@
 
 class QWidget;
 
-enum class ZexoraWelcomeChoice { Later, Account, Instance };
+enum class ZexoraWelcomeChoice { Later, Account, Instance, Pack };
 
 // Shows the first-run welcome with three steps and returns the action the person picked.
 ZexoraWelcomeChoice zexoraWelcome(QWidget* parent);

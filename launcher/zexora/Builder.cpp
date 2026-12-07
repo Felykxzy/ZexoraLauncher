@@ -336,6 +336,15 @@ Result<Pack, Failure> Resolver::build(const QStringList& projects, const Loader&
 
 }
 
+const PinnedPack& pinnedPack()
+{
+    static const QStringList core{ "fabric-api", "sodium", "lithium", "ferrite-core", "entityculling", "immediatelyfast", "modernfix" };
+    static const QStringList full = core + QStringList{ "moreculling", "krypton", "dynamic-fps", "sodium-extra", "reeses-sodium-options" };
+    static const PinnedPack pack{ QStringLiteral("Zexora Pack"), QStringLiteral("1.21.4"), QStringLiteral("fabric"),
+                                  { full, core, QStringList{ "fabric-api", "sodium", "lithium" } } };
+    return pack;
+}
+
 const QStringList& loaders()
 {
     static const QStringList order{ "neoforge", "forge", "fabric", "quilt" };

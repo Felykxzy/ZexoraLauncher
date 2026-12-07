@@ -103,6 +103,7 @@ class MainWindow : public QMainWindow {
     void on_actionDISCORD_triggered();
 
     void on_actionCopyInstance_triggered();
+    void installZexoraPack();
 
     void on_actionChangeInstGroup_triggered();
 

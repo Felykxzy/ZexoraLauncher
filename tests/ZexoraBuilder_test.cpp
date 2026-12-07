@@ -2,6 +2,7 @@
 #include <QtTest>
 
 #include <QJsonArray>
+#include <QSet>
 #include "zexora/Builder.h"
 #include "zexora/Diagnostics.h"
 #include "zexora/ReleaseDigest.h"
@@ -137,6 +138,24 @@ class ZexoraBuilderTest : public QObject {
         QCOMPARE(Zexora::recommendedHeapMiB(4096), 2048);
         QCOMPARE(Zexora::recommendedHeapMiB(8192), 5120);
         QCOMPARE(Zexora::recommendedHeapMiB(32768), 8192);
+    }
+
+    void pinnedPackIsFixedAndSafe()
+    {
+        const auto& pack = Zexora::Builder::pinnedPack();
+        QCOMPARE(pack.name, QStringLiteral("Zexora Pack"));
+        QCOMPARE(pack.minecraft, QStringLiteral("1.21.4"));
+        QCOMPARE(pack.loader, QStringLiteral("fabric"));
+        QVERIFY(pack.attempts.size() >= 2);
+        for (const auto& mods : pack.attempts) {
+            QVERIFY(mods.contains("sodium") && mods.contains("fabric-api"));
+            QCOMPARE(mods.size(), QSet<QString>(mods.begin(), mods.end()).size());
+        }
+        // Every fallback is a subset of the full list, so a smaller pack never adds something new.
+        for (const auto& mods : pack.attempts)
+            for (const auto& mod : mods)
+                QVERIFY(pack.attempts.first().contains(mod));
+        QVERIFY(pack.attempts.first().size() > pack.attempts.last().size());
     }
 };
 

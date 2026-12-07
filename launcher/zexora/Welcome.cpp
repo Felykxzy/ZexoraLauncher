@@ -48,9 +48,9 @@ ZexoraWelcomeChoice zexoraWelcome(QWidget* parent)
                        "Для игры нужен лицензионный аккаунт Minecraft. Это можно сделать позже.",
                        "Для гри потрібен ліцензійний акаунт Minecraft. Це можна зробити пізніше."));
     addStep(layout, zexoraText("2. Create your first instance", "2. Создайте первую сборку", "2. Створіть першу збірку"),
-            zexoraText("Pick a Minecraft version and loader, or describe the pack to AI Builder in Tools.",
-                       "Выберите версию Minecraft и загрузчик или опишите сборку словами в «Инструменты Zexora → AI Builder».",
-                       "Виберіть версію Minecraft і завантажувач або опишіть збірку словами в «Інструменти Zexora → AI Builder»."));
+            zexoraText("Install Zexora Pack (Fabric 1.21.4 with FPS mods), pick a version yourself, or describe a pack to AI Builder in Tools.",
+                       "Установите Zexora Pack (Fabric 1.21.4 с модами для FPS), выберите версию сами или опишите сборку словами в «Инструменты Zexora → AI Builder».",
+                       "Встановіть Zexora Pack (Fabric 1.21.4 з модами для FPS), виберіть версію самі або опишіть збірку словами в «Інструменти Zexora → AI Builder»."));
     addStep(layout, zexoraText("3. Make a backup", "3. Сделайте копию", "3. Зробіть копію"),
             zexoraText("Before updating mods, use Help → Zexora backups. A backup restores as a new instance and never overwrites your world.",
                        "Перед обновлением модов откройте «Справка → Резервные копии Zexora». Копия восстанавливается как новая сборка и не затирает мир.",
@@ -62,11 +62,13 @@ ZexoraWelcomeChoice zexoraWelcome(QWidget* parent)
     auto* later = new QPushButton(zexoraText("Later", "Позже", "Пізніше"));
     auto* account = new QPushButton(zexoraText("Sign in", "Войти в аккаунт", "Увійти в акаунт"));
     auto* instance = new QPushButton(zexoraText("Create instance", "Создать сборку", "Створити збірку"));
-    instance->setDefault(true);
+    auto* pack = new QPushButton(zexoraText("Install Zexora Pack", "Установить Zexora Pack", "Встановити Zexora Pack"));
+    pack->setDefault(true);
     row->addWidget(later);
     row->addStretch(1);
     row->addWidget(account);
     row->addWidget(instance);
+    row->addWidget(pack);
     layout->addLayout(row);
     QObject::connect(later, &QPushButton::clicked, &dialog, &QDialog::reject);
     QObject::connect(account, &QPushButton::clicked, &dialog, [&] {
@@ -75,6 +77,10 @@ ZexoraWelcomeChoice zexoraWelcome(QWidget* parent)
     });
     QObject::connect(instance, &QPushButton::clicked, &dialog, [&] {
         choice = ZexoraWelcomeChoice::Instance;
+        dialog.accept();
+    });
+    QObject::connect(pack, &QPushButton::clicked, &dialog, [&] {
+        choice = ZexoraWelcomeChoice::Pack;
         dialog.accept();
     });
     dialog.exec();

@@ -426,3 +426,33 @@ QString zexoraBuildPack(QWidget* parent, QNetworkAccessManager& network, const Q
     updateSource();
     return dialog.exec() == QDialog::Accepted ? createdName : QString();
 }
+
+QString zexoraBuildPinnedPack(QWidget* parent, QNetworkAccessManager& network, const QString& output, QString& error)
+{
+    const auto& pinned = Zexora::Builder::pinnedPack();
+    BuilderRequests requests(*parent, network);
+    QStringList failures;
+    for (const auto& mods : pinned.attempts) {
+        const auto pack = Zexora::Builder::resolve(mods, Options{ pinned.minecraft, pinned.loader, {} }, requests.catalog());
+        if (requests.cancelled()) {
+            error.clear();
+            return {};
+        }
+        if (!pack) {
+            failures.append(pack.error());
+            continue;
+        }
+        auto manifest = pack->manifest;
+        manifest.insert(QStringLiteral("name"), pinned.name);
+        const auto written = writePack(output, manifest);
+        if (!written) {
+            error = written.error();
+            return {};
+        }
+        return pinned.name;
+    }
+    error = failures.join('\n');
+    if (error.isEmpty())
+        error = zexoraText("The pack could not be prepared.", "Не удалось подготовить сборку.", "Не вдалося підготувати збірку.");
+    return {};
+}

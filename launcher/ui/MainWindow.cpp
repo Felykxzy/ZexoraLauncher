@@ -46,6 +46,7 @@
 #include "zexora/Diagnostics.h"
 #include "ZexoraBackup.h"
 #include "ZexoraTools.h"
+#include "zexora/Builder.h"
 #include "zexora/BuilderDialog.h"
 #include "zexora/Showcase.h"
 #include "zexora/Welcome.h"
@@ -194,6 +195,23 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->mainToolBar->insertWidget(ui->actionAddInstance, brand);
     if (auto* button = ui->mainToolBar->widgetForAction(ui->actionAddInstance))
         button->setObjectName(QStringLiteral("zexoraAddButton"));
+    // Built-in Zexora Pack: a fixed Fabric pack that is always one click away.
+    {
+        auto* packAction = new QAction(zexoraText("Zexora Pack", "Zexora Pack", "Zexora Pack"), this);
+        packAction->setObjectName(QStringLiteral("actionZexoraPack"));
+        packAction->setToolTip(zexoraText("Install or open the built-in Zexora Pack (Fabric 1.21.4, performance mods)",
+                                          "Установить или открыть встроенную сборку Zexora Pack (Fabric 1.21.4, моды для FPS)",
+                                          "Встановити або відкрити вбудовану збірку Zexora Pack (Fabric 1.21.4, моди для FPS)"));
+        const auto toolbarActions = ui->mainToolBar->actions();
+        const auto addIndex = toolbarActions.indexOf(ui->actionAddInstance);
+        if (addIndex >= 0 && addIndex + 1 < toolbarActions.size())
+            ui->mainToolBar->insertAction(toolbarActions.at(addIndex + 1), packAction);
+        else
+            ui->mainToolBar->addAction(packAction);
+        if (auto* button = ui->mainToolBar->widgetForAction(packAction))
+            button->setObjectName(QStringLiteral("zexoraPackButton"));
+        connect(packAction, &QAction::triggered, this, &MainWindow::installZexoraPack);
+    }
     if (auto* button = ui->instanceToolBar->widgetForAction(ui->actionLaunchInstance))
         button->setObjectName(QStringLiteral("zexoraLaunchButton"));
 #ifndef QT_NO_ACCESSIBILITY
@@ -598,6 +616,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
                         break;
                     case ZexoraWelcomeChoice::Instance:
                         ui->actionAddInstance->trigger();
+                        break;
+                    case ZexoraWelcomeChoice::Pack:
+                        installZexoraPack();
                         break;
                     case ZexoraWelcomeChoice::Later:
                         break;
@@ -1065,6 +1086,37 @@ void MainWindow::runModalTask(Task* task)
     ProgressDialog loadDialog(this);
     loadDialog.showSkipButton();
     loadDialog.execWithTask(task);
+}
+
+void MainWindow::installZexoraPack()
+{
+    const auto& pinned = Zexora::Builder::pinnedPack();
+    if (auto* existing = APPLICATION->instances()->getInstanceByManagedName(pinned.name)) {
+        setSelectedInstanceById(existing->id());
+        QMessageBox::information(this, QStringLiteral("Zexora"),
+                                 zexoraText("Zexora Pack is already in your library. It is selected now.",
+                                            "Zexora Pack уже есть в вашей библиотеке. Я выделил его.",
+                                            "Zexora Pack уже є у вашій бібліотеці. Я виділив його."));
+        return;
+    }
+    QTemporaryDir temp;
+    if (!temp.isValid())
+        return;
+    const auto pack = temp.filePath(QStringLiteral("zexora-pack.mrpack"));
+    QString error;
+    const auto name = zexoraBuildPinnedPack(this, *APPLICATION->network(), pack, error);
+    if (name.isEmpty()) {
+        if (!error.isEmpty())
+            QMessageBox::warning(this, QStringLiteral("Zexora"),
+                                 zexoraText("Could not prepare Zexora Pack:", "Не удалось подготовить Zexora Pack:",
+                                            "Не вдалося підготувати Zexora Pack:") + QStringLiteral("\n") + error);
+        return;
+    }
+    auto* import = new InstanceImportTask(QUrl::fromLocalFile(pack), false, this);
+    import->setName(name);
+    import->setIcon(QStringLiteral("default"));
+    import->setGroup(QStringLiteral("Zexora"));
+    instanceFromInstanceTask(import);
 }
 
 void MainWindow::instanceFromInstanceTask(InstanceTask* rawTask)
