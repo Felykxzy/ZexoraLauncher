@@ -9,3 +9,8 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_meshIndexCount(env:JN
  i32::try_from(crate::greedy_mesh(&voxels).ok()?.indices.len()).ok()
  })).ok().flatten().unwrap_or(-1)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_gpuAdapterCount(_env:JNIEnv,_class:JClass)->jint {
+ std::panic::catch_unwind(|| i32::try_from(wgpu::Instance::default().enumerate_adapters(wgpu::Backends::all()).len()).unwrap_or(-1)).unwrap_or(-1)
+}
