@@ -73,3 +73,22 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_renderSection(env:JNI
   env.byte_array_from_slice(&pixels).ok().map(|a|a.into_raw())
  })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildMesh(env:JNIEnv,_class:JClass,blocks:JShortArray)->jni::sys::jbyteArray {
+ std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+  if env.get_array_length(&blocks).ok()? as usize != crate::VOLUME{return None;}
+  let mut data=[0i16;crate::VOLUME];
+  env.get_short_array_region(&blocks,0,&mut data).ok()?;
+  let mesh=crate::greedy_mesh(&data.map(|v|v as u16)).ok()?;
+  let mut bytes=Vec::with_capacity(8+mesh.vertices.len()*28+mesh.indices.len()*4);
+  bytes.extend(u32::try_from(mesh.vertices.len()).ok()?.to_le_bytes());
+  bytes.extend(u32::try_from(mesh.indices.len()).ok()?.to_le_bytes());
+  for v in mesh.vertices {
+   for f in v.position.into_iter().chain(v.normal){bytes.extend(f.to_le_bytes());}
+   bytes.extend(v.material.to_le_bytes());
+  }
+  for i in mesh.indices {bytes.extend(i.to_le_bytes());}
+  env.byte_array_from_slice(&bytes).ok().map(|a|a.into_raw())
+ })).ok().flatten().unwrap_or(std::ptr::null_mut())
+}
