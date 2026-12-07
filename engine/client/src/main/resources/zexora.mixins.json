@@ -5,7 +5,8 @@
   "client": [
     "OptionsMixin",
     "ChunkProbeMixin",
-    "PreviewHudMixin"
+    "PreviewHudMixin",
+    "WorldPreviewMixin"
   ],
   "injectors": {
     "defaultRequire": 0
