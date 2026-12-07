@@ -1,3 +1,5 @@
+pub mod greedy;
+pub use greedy::greedy_mesh;
 pub const SIDE: usize = 16;
 pub const VOLUME: usize = SIDE * SIDE * SIDE;
 #[repr(C)]
