@@ -4,6 +4,11 @@ on:
     branches: [experimental/zexora-engine]
     paths: ['engine/**', '.github/workflows/zexora-engine.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish experimental installer assets'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -41,3 +46,26 @@ jobs:
           name: zexora-engine-${{ matrix.os }}
           path: dist/zexora-engine.zip
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zexora-engine-*
+          path: packages
+      - name: Publish experimental assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          for os in windows-latest ubuntu-latest macos-14; do
+            cp "packages/zexora-engine-$os/zexora-engine.zip" "dist/zexora-engine-$os.zip"
+          done
+          tag=zexora-engine-experimental
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Zexora Engine Experimental" --notes "Experimental build; vanilla renderer remains active."
+          gh release upload "$tag" dist/*.zip --clobber --repo "$GITHUB_REPOSITORY"
