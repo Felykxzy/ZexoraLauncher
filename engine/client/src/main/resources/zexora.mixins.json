@@ -3,7 +3,8 @@
   "package": "dev.zexora.engine",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "OptionsMixin"
+    "OptionsMixin",
+    "ChunkProbeMixin"
   ],
   "injectors": {
     "defaultRequire": 0
