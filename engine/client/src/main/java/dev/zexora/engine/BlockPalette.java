@@ -17,7 +17,7 @@ public final class BlockPalette {
   var texture=Identifier.of(id.getNamespace(),"textures/block/"+id.getPath()+".png");
   if(net.minecraft.client.MinecraftClient.getInstance().getResourceManager().getResource(texture).isEmpty())return 0;
   short value=(short)(textures.size()+1);
-  ids.put(state,value);textures.add(texture);return value;
+  ids.put(state,value);textures.add(Identifier.of(id.getNamespace(),"block/"+id.getPath()));return value;
  }
  public List<Identifier> textures(){return List.copyOf(textures);}
 }
