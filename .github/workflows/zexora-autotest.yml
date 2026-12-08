@@ -40,6 +40,8 @@ jobs:
         run: |
           cp engine/target/release/libzexora_native.so engine/client/run/zexora-native/
           printf 'preset=BALANCED\nexperimental=true\n' > engine/client/run/config/zexora-engine.properties
+          # Skip the first-launch accessibility screen so the test reaches the title screen.
+          printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\n' > engine/client/run/options.txt
       - name: Launch Minecraft and verify startup
         shell: bash
         run: |

@@ -77,6 +77,14 @@ public final class AutoTest {
         }
         if (pressed || System.currentTimeMillis() - shownAt < WAIT_MS) return;
 
+        // First-launch accessibility screen: leave it for the title screen.
+        if (screen.getClass().getSimpleName().equals("AccessibilityOnboardingScreen")) {
+            pressed = true;
+            LOG.info("Zexora AutoTest: leaving the first-launch accessibility screen");
+            MinecraftClient.getInstance().setScreen(new TitleScreen());
+            return;
+        }
+
         String key;
         if (screen instanceof TitleScreen) key = "menu.singleplayer";
         else if (screen instanceof CreateWorldScreen) key = "selectWorld.create";
