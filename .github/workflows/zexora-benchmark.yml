@@ -53,14 +53,35 @@ jobs:
           openbox > autotest/window-manager.log 2>&1 &
           cp engine/target/release/libzexora_native.so engine/client/run/zexora-native/
 
+          # Generate once and let Minecraft shut down normally to flush player and chunk data.
+          rm -rf engine/client/run/saves engine/client/run/logs
+          printf 'preset=BALANCED\nexperimental=false\n' > engine/client/run/config/zexora-engine.properties
+          printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\nenableVsync:false\nmaxFps:260\npauseOnLostFocus:false\n' > engine/client/run/options.txt
+          if ! ZEXORA_BENCH=1 ZEXORA_BENCH_PREPARE=1 timeout 600 gradle --no-daemon -p engine/client runClient > autotest/reference-console.log 2>&1; then
+            tail -100 autotest/reference-console.log
+            exit 1
+          fi
+          grep -q 'Zexora Benchmark: saving reference world' engine/client/run/logs/latest.log || exit 1
+          cp engine/client/run/logs/latest.log autotest/reference-latest.log
+          mapfile -t worlds < <(find engine/client/run/saves -mindepth 2 -maxdepth 2 -name level.dat -printf '%h\n')
+          if [ "${#worlds[@]}" -ne 1 ]; then echo "Expected exactly one reference world"; exit 1; fi
+          world_name=$(basename "${worlds[0]}")
+          mkdir -p reference-save
+          cp -a "${worlds[0]}" reference-save/world || exit 1
+          rm -f reference-save/world/session.lock
+          (cd reference-save/world && find . -type f -print0 | sort -z | xargs -0 sha256sum) > autotest/reference.sha256
+
           run_game() {
             label="$1"; experimental="$2"
             echo "=== $label (experimental=$experimental) ==="
             rm -rf engine/client/run/saves engine/client/run/logs
+            mkdir -p engine/client/run/saves
+            cp -a reference-save/world "engine/client/run/saves/$world_name" || exit 1
+            (cd "engine/client/run/saves/$world_name" && sha256sum -c "$GITHUB_WORKSPACE/autotest/reference.sha256") > "autotest/$label-restore.log" || exit 1
             printf 'preset=BALANCED\nexperimental=%s\n' "$experimental" > engine/client/run/config/zexora-engine.properties
             # No vsync / FPS cap, never pause when the window loses focus, skip first-launch screens.
             printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\nenableVsync:false\nmaxFps:260\npauseOnLostFocus:false\n' > engine/client/run/options.txt
-            ZEXORA_BENCH=1 ZEXORA_BENCH_LABEL="$label" setsid gradle --no-daemon -p engine/client runClient > "autotest/$label-console.log" 2>&1 &
+            ZEXORA_BENCH=1 ZEXORA_BENCH_LABEL="$label" setsid gradle --no-daemon -p engine/client runClient --args="--quickPlaySingleplayer \"$world_name\"" > "autotest/$label-console.log" 2>&1 &
             pid=$!
             log=engine/client/run/logs/latest.log
             for i in $(seq 1 120); do
