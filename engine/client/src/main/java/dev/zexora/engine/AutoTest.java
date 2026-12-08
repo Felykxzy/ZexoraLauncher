@@ -27,6 +27,8 @@ public final class AutoTest {
     private static long shownAt;
     private static boolean pressed;
     private static boolean reportedMissing;
+    private static long pressedAt;
+    private static int attempts;
 
     private AutoTest() {}
 
@@ -74,7 +76,10 @@ public final class AutoTest {
             shownAt = System.currentTimeMillis();
             pressed = false;
             reportedMissing = false;
+            attempts = 0;
         }
+        // A press that did nothing is retried every 10 s, up to 5 times.
+        if (pressed && attempts < 5 && System.currentTimeMillis() - pressedAt > 10000 && !(screen.getClass().getSimpleName().equals("AccessibilityOnboardingScreen"))) pressed = false;
         if (pressed || System.currentTimeMillis() - shownAt < WAIT_MS) return;
 
         // First-launch accessibility screen: leave it for the title screen.
@@ -98,7 +103,9 @@ public final class AutoTest {
             seen.add(text);
             if (button.active && text.equals(label)) {
                 pressed = true;
-                LOG.info("Zexora AutoTest: pressing '{}' on {}", label, screen.getClass().getSimpleName());
+                pressedAt = System.currentTimeMillis();
+                attempts++;
+                LOG.info("Zexora AutoTest: pressing '{}' on {} (attempt {}); buttons {}", label, screen.getClass().getSimpleName(), attempts, seen);
                 button.onPress();
                 return;
             }

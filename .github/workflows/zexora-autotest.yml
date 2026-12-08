@@ -82,7 +82,9 @@ jobs:
                 sleep 5
               done
               import -window root autotest/world-timeout.png || true
-              tail -n 150 "$log"
+              echo '--- all AutoTest lines (first 80) ---'
+              grep -n 'Zexora AutoTest' "$log" | grep -v 'render thread at' | head -80 || true
+              tail -n 60 "$log"
               echo 'World entry or native draw not verified'; exit 1
             fi
             sleep 5
