@@ -80,8 +80,9 @@ public final class WorldMeshPreview {
  }
  public static void draw(Camera camera,Matrix4f view,Matrix4f projection){
   var world=MinecraftClient.getInstance().world;
-  if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world)upload(p);}
+  if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world){long t=EngineProfiler.start();try{upload(p);}finally{EngineProfiler.end(EngineProfiler.Stage.UPLOAD,t);}}}
   if(owner!=world){clear();return;}
+  long drawStart=EngineProfiler.start();
   var pos=camera.getPos();
   frustum.set(clipMatrix.set(projection).mul(view),false);
   for(var key:active){
@@ -94,7 +95,7 @@ public final class WorldMeshPreview {
   try{
    RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
    RenderSystem.setShaderTexture(0,SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
-   buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());
+   buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    if(!reportedDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
     int error=org.lwjgl.opengl.GL11.glGetError();
     if(error!=0)throw new IllegalStateException("OpenGL error after chunk draw: "+error);
@@ -103,5 +104,7 @@ public final class WorldMeshPreview {
    }
   }finally{VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);}
   }
+  EngineProfiler.end(EngineProfiler.Stage.DRAW,drawStart);
+  EngineProfiler.report(cache.used(),pending.size());
  }
 }
