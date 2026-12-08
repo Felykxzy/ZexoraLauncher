@@ -9,6 +9,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.LightType;
 import org.joml.Matrix4f;
+import org.joml.FrustumIntersection;
 import java.nio.*;
 import java.util.*;
 
@@ -16,6 +17,8 @@ public final class WorldMeshPreview {
  private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){}
  private static final ArrayDeque<Pending> pending=new ArrayDeque<>();
  private static boolean reportedDraw;
+ private static final Matrix4f clipMatrix=new Matrix4f();
+ private static final FrustumIntersection frustum=new FrustumIntersection();
  private static ClientWorld owner;
  private static final Set<GpuChunkCache.Key> active=new LinkedHashSet<>();
  private static final GpuChunkCache cache=new GpuChunkCache(256L*1024*1024);
@@ -77,10 +80,14 @@ public final class WorldMeshPreview {
   if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world)upload(p);}
   if(owner!=world){clear();return;}
   active.removeIf(k->cache.get(k)==null);
-  for(var key:active){
-  var buffer=cache.get(key);if(buffer==null)continue;
   var pos=camera.getPos();
-  var model=new Matrix4f(view).translate((float)(key.x()-pos.x),(float)(key.y()+24-pos.y),(float)(key.z()-pos.z));
+  frustum.set(clipMatrix.set(projection).mul(view),false);
+  for(var key:active){
+  // Match the preview's actual camera-relative position, including its debug Y offset.
+  float x=(float)(key.x()-pos.x),y=(float)(key.y()+24-pos.y),z=(float)(key.z()-pos.z);
+  if(!frustum.testAab(x-.01f,y-.01f,z-.01f,x+16.01f,y+16.01f,z+16.01f))continue;
+  var buffer=cache.get(key);if(buffer==null)continue;
+  var model=new Matrix4f(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
   try{
    RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
