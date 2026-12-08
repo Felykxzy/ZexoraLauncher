@@ -14,20 +14,24 @@ import java.util.*;
 
 public final class WorldMeshPreview {
  private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){}
- private static Pending pending;
+ private static final ArrayDeque<Pending> pending=new ArrayDeque<>();
  private static boolean reportedDraw;
  private static ClientWorld owner;
- private static GpuChunkCache.Key active;
+ private static final Set<GpuChunkCache.Key> active=new LinkedHashSet<>();
  private static final GpuChunkCache cache=new GpuChunkCache(256L*1024*1024);
  private WorldMeshPreview(){}
  public static void submit(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){
-  pending=new Pending(world,x,y,z,bytes,List.copyOf(textures));
+  if(pending.size()<32)pending.addLast(new Pending(world,x,y,z,bytes,List.copyOf(textures)));
  }
- public static void clear(){pending=null;cache.close();owner=null;active=null;reportedDraw=false;}
+ public static void clear(){pending.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
+ public static void retainNear(int x,int y,int z){
+  active.removeIf(k->{if(Math.abs(k.x()-x)>32||Math.abs(k.y()-y)>16||Math.abs(k.z()-z)>32){cache.remove(k);return true;}return false;});
+  pending.removeIf(p->Math.abs(p.x()-x)>32||Math.abs(p.y()-y)>16||Math.abs(p.z()-z)>32);
+ }
  private static void upload(Pending p){
-  if(owner!=p.world()){cache.close();owner=p.world();}
+  if(owner!=p.world()){cache.close();active.clear();owner=p.world();}
   var key=new GpuChunkCache.Key(p.x(),p.y(),p.z());
-  active=null;
+  
   if(p.bytes()==null||p.bytes().length<8)return;
   var data=ByteBuffer.wrap(p.bytes()).order(ByteOrder.LITTLE_ENDIAN);
   int nv=data.getInt(),ni=data.getInt();
@@ -66,16 +70,17 @@ public final class WorldMeshPreview {
   if(built==null)return;
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
   try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
-  if(cache.put(key,buffer,count*28))active=key;
+  if(cache.put(key,buffer,count*28))active.add(key);
  }
  public static void draw(Camera camera,Matrix4f view,Matrix4f projection){
   var world=MinecraftClient.getInstance().world;
-  if(pending!=null){var p=pending;pending=null;if(p.world()==world)upload(p);}
+  if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world)upload(p);}
   if(owner!=world){clear();return;}
-  if(active==null)return;
-  var buffer=cache.get(active);if(buffer==null)return;
+  active.removeIf(k->cache.get(k)==null);
+  for(var key:active){
+  var buffer=cache.get(key);if(buffer==null)continue;
   var pos=camera.getPos();
-  var model=new Matrix4f(view).translate((float)(active.x()-pos.x),(float)(active.y()+24-pos.y),(float)(active.z()-pos.z));
+  var model=new Matrix4f(view).translate((float)(key.x()-pos.x),(float)(key.y()+24-pos.y),(float)(key.z()-pos.z));
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
   try{
    RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
@@ -88,5 +93,6 @@ public final class WorldMeshPreview {
     org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: chunk draw OK");
    }
   }finally{VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);}
+  }
  }
 }
