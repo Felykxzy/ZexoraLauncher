@@ -71,6 +71,9 @@ public final class AutoTest {
     /** Called every frame a screen is rendered. */
     public static void onScreen(Screen screen) {
         if (!ON) return;
+        // The title screen also renders helper screens (e.g. Realms notifications) every frame;
+        // only the screen that is actually open counts, otherwise the wait timer keeps resetting.
+        if (screen != MinecraftClient.getInstance().currentScreen) return;
         if (screen != current) {
             current = screen;
             shownAt = System.currentTimeMillis();
