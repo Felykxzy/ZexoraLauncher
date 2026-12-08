@@ -20,3 +20,7 @@ Acceptance: all ten measurements must validate; both median paired deltas must b
 ## GPU cache checkpoint
 
 [Benchmark #13](https://github.com/Felykxzy/ZexoraLauncher/actions/runs/48084742568), commit `a143b3e61c675fa9cf2e328c27fca6115d884202`. Both attempts validated all ten measurements. Attempt 1: -5.5% average FPS, +7.3% 1% low. Attempt 2: -5.2% average FPS, -8.2% 1% low. Both meet the original acceptance threshold; improvement magnitude is not established. Retain optimization provisionally. Use the repeat result (-5.2%, -8.2%) as the next checkpoint, retaining original baseline for history. Reference saves are identical within each run, not necessarily across runs.
+
+## Matrix Reuse checkpoint
+
+[Benchmark #15](https://github.com/Felykxzy/ZexoraLauncher/actions/runs/48096692926), commit `5757663856591cabf7fa9958f071342d8bcc0a92`. Attempt 1: -5.6% average FPS, +2.8% 1% low (average FPS failed threshold). Attempt 2: -2.0% average FPS, -5.3% 1% low; both pass the GPU cache checkpoint (-5.2%, -8.2%). All ten measurements validated in each attempt. Accepted per explicit repeat-test decision rule. New provisional checkpoint: -2.0% average FPS, -5.3% 1% low. Software rendering and between-run scene/runner variability limit causal conclusions. Build #68 and AutoTest #33 succeeded.
