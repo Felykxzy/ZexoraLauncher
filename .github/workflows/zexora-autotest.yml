@@ -77,7 +77,7 @@ jobs:
               import -window root autotest/minecraft.png
               # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
               for attempt in $(seq 1 90); do
-                if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: chunk draw OK' "$log"; then
+                if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: chunk draw OK' "$log" && { [ "$ZEXORA_ALPHA3" != 1 ] || grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; }; then
                   import -window root autotest/world.png
                   if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: JNI boundary mutation checks OK' "$log" || exit 1; fi
