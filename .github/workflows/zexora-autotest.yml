@@ -11,11 +11,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   client-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        alpha3: ['0', '1']
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
       ZEXORA_AUTOTEST: '1'
+      ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
     steps:
@@ -75,6 +80,7 @@ jobs:
                 if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: chunk draw OK' "$log"; then
                   import -window root autotest/world.png
                   if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
+                  if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: JNI boundary mutation checks OK' "$log" || exit 1; fi
                   exit 0
                 fi
                 kill -0 "$game_pid" || exit 1
@@ -95,7 +101,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: zexora-autotest-report
+          name: zexora-autotest-report-${{ matrix.alpha3 }}
           path: |
             autotest/
             engine/client/run/logs/
