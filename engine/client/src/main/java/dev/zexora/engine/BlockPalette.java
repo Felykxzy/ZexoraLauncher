@@ -22,7 +22,7 @@ public final class BlockPalette {
    var quads=model.getQuads(state,face,random);
    if(quads.size()!=1)return 0;
    var quad=quads.get(0);
-   if(quad.getColorIndex() >= 0)return 0;
+   if(quad.hasTint())return 0;
    var candidate=quad.getSprite().getContents().getId();
    if(sprite!=null&&!sprite.equals(candidate))return 0;
    sprite=candidate;
