@@ -90,6 +90,7 @@ jobs:
           python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import re, statistics
           rows = {}
+          scene = None
           print("### Zexora benchmark — five paired runs (software rendering)")
           print("| Pair | Vanilla FPS | Engine FPS | Vanilla 1% low | Engine 1% low | FPS delta | 1% delta |")
           print("|---|---:|---:|---:|---:|---:|---:|")
@@ -97,12 +98,28 @@ jobs:
               for mode in ("vanilla", "engine"):
                   label = f"{mode}-{n}"
                   with open(f"autotest/{label}.txt") as f:
-                      m = re.search(r"avg_fps=([\d.]+) low1_fps=([\d.]+) min_fps=([\d.]+) max_fps=([\d.]+) worst_ms=([\d.]+) frames=(\d+) view_distance=(\d+)", f.read())
+                      log = f.read()
+                      m = re.search(r"avg_fps=([\d.]+) low1_fps=([\d.]+) min_fps=([\d.]+) max_fps=([\d.]+) worst_ms=([\d.]+) frames=(\d+) view_distance=(\d+)", log)
+                  marker = re.search(r"scene label=" + re.escape(label) + r" position=([^\s]+) yaw=0 pitch=0", log)
+                  if not marker:
+                      raise SystemExit(f"Missing scene: {label}")
+                  position = tuple(map(float, marker.group(1).split(",")))
+                  if scene is None:
+                      scene = position
+                  if any(abs(a-b)>0.01 for a,b in zip(scene,position)):
+                      raise SystemExit(f"Scene mismatch: {label}: {position} vs {scene}")
                   if not m:
                       raise SystemExit(f"Missing measurement: {label}")
                   r = list(map(float, m.groups()))
                   if min(r[:2]) <= 0 or r[5] < 30 or r[6] != 12:
                       raise SystemExit(f"Invalid measurement: {label}: {r}")
+                  with open(f"autotest/{label}-latest.log") as f:
+                      full = f.read()
+                  expected = "PROBE_OK" if mode == "engine" else "DISABLED"
+                  if f"Native mesh probe: {expected}" not in full:
+                      raise SystemExit(f"Wrong engine status: {label}")
+                  if mode == "engine" and "Zexora AutoTest: chunk draw OK" not in full:
+                      raise SystemExit(f"No native draw: {label}")
                   rows[mode,n] = r
               v,e = rows["vanilla",n],rows["engine",n]
               print(f"| {n} | {v[0]:.1f} | {e[0]:.1f} | {v[1]:.1f} | {e[1]:.1f} | {100*(e[0]/v[0]-1):+.1f}% | {100*(e[1]/v[1]-1):+.1f}% |")
