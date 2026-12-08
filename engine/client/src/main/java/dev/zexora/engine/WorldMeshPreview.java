@@ -27,6 +27,10 @@ public final class WorldMeshPreview {
  public static void submit(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){
   if(pending.size()<32)pending.addLast(new Pending(world,x,y,z,bytes,List.copyOf(textures)));
  }
+ public static void invalidate(GpuChunkCache.Key key){
+  pending.removeIf(p->p.x()==key.x()&&p.y()==key.y()&&p.z()==key.z());
+  active.remove(key);cache.remove(key);
+ }
  public static void clear(){pending.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
   active.removeIf(k->{if(Math.abs(k.x()-x)>32||Math.abs(k.y()-y)>16||Math.abs(k.z()-z)>32){cache.remove(k);return true;}return false;});
