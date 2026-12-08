@@ -1,7 +1,7 @@
 name: Zexora Engine experimental
 on:
   push:
-    branches: [experimental/zexora-engine]
+    branches: [experimental/zexora-engine, experimental/zexora-renderer-alpha3]
     paths: ['engine/**', '.github/workflows/zexora-engine.yml']
   workflow_dispatch:
     inputs:
@@ -55,7 +55,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.ref == 'refs/heads/experimental/zexora-engine' && github.event_name == 'workflow_dispatch' && inputs.publish
     needs: build
     runs-on: ubuntu-latest
     permissions:
