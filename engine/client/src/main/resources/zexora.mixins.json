@@ -1,6 +1,6 @@
 {
   "required": false,
-  "package": "dev.zexora.engine",
+  "package": "dev.zexora.engine.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "OptionsMixin",
