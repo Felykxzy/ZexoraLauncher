@@ -16,3 +16,7 @@ Five alternating pairs, checksum-verified reference save, seed 20261208, 30 s wa
 Median paired relative delta: average FPS **-5.8%** (range -7.9% to -0.7%); 1% low **-10.6%** (range -20.2% to +3.8%).
 
 Acceptance: all ten measurements must validate; both median paired deltas must be no worse than baseline. Repeat promising results before claiming a gain. Software rendering does not establish real GPU performance.
+
+## GPU cache checkpoint
+
+[Benchmark #13](https://github.com/Felykxzy/ZexoraLauncher/actions/runs/48084742568), commit `a143b3e61c675fa9cf2e328c27fca6115d884202`. Both attempts validated all ten measurements. Attempt 1: -5.5% average FPS, +7.3% 1% low. Attempt 2: -5.2% average FPS, -8.2% 1% low. Both meet the original acceptance threshold; improvement magnitude is not established. Retain optimization provisionally. Use the repeat result (-5.2%, -8.2%) as the next checkpoint, retaining original baseline for history. Reference saves are identical within each run, not necessarily across runs.
