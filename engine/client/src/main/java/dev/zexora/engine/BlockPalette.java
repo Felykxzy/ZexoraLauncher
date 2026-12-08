@@ -5,13 +5,10 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
 import java.util.*;
 public final class BlockPalette {
- private final Map<BlockState,Short> ids=new HashMap<>();
+ private final Map<Identifier,Short> ids=new HashMap<>();
  private final List<Identifier> textures=new ArrayList<>();
  public short encode(BlockState state,ClientWorld world,BlockPos pos){
   if(state.isAir() || !state.isOpaqueFullCube())return 0;
-  var known=ids.get(state);
-  if(known!=null)return known;
-  if(textures.size()>=4096)return 0;
   var model=net.minecraft.client.MinecraftClient.getInstance().getBlockRenderManager().getModel(state);
   Identifier sprite=null;
   var random=net.minecraft.util.math.random.Random.create();
@@ -28,8 +25,11 @@ public final class BlockPalette {
    sprite=candidate;
   }
   if(sprite==null)return 0;
+  var known=ids.get(sprite);
+  if(known!=null)return known;
+  if(textures.size()>=4096)return 0;
   short value=(short)(textures.size()+1);
-  ids.put(state,value);textures.add(sprite);return value;
+  ids.put(sprite,value);textures.add(sprite);return value;
  }
  public List<Identifier> textures(){return List.copyOf(textures);}
 }
