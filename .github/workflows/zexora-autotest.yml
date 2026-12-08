@@ -1,7 +1,7 @@
 name: Zexora Engine AutoTest
 on:
   push:
-    branches: [experimental/zexora-engine]
+    branches: [experimental/zexora-engine, experimental/zexora-renderer-alpha3]
     paths: ['engine/**', '.github/workflows/zexora-autotest.yml']
   workflow_dispatch:
 permissions:
