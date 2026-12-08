@@ -1,0 +1,85 @@
+name: Zexora Engine AutoTest
+on:
+  push:
+    branches: [experimental/zexora-engine]
+    paths: ['engine/**', '.github/workflows/zexora-autotest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: zexora-autotest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  client-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      WGPU_BACKEND: vulkan
+      XDG_RUNTIME_DIR: /tmp/zexora-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Install virtual display and Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools imagemagick
+          mkdir -p "$XDG_RUNTIME_DIR" engine/client/run/config engine/client/run/zexora-native autotest
+          chmod 700 "$XDG_RUNTIME_DIR"
+      - run: cargo test --manifest-path engine/Cargo.toml
+      - run: cargo build --release --manifest-path engine/Cargo.toml
+      - name: Prepare native probe
+        run: |
+          cp engine/target/release/libzexora_native.so engine/client/run/zexora-native/
+          printf 'preset=BALANCED\nexperimental=true\n' > engine/client/run/config/zexora-engine.properties
+      - name: Launch Minecraft and verify startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > autotest/xvfb.log 2>&1 &
+          xvfb_pid=$!
+          game_pid=
+          cleanup() {
+            if [ -n "$game_pid" ]; then kill -- -"$game_pid" 2>/dev/null || true; fi
+            kill "$xvfb_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for i in $(seq 1 20); do if xdpyinfo >/dev/null 2>&1; then break; fi; sleep 1; done
+          glxinfo -B | tee autotest/opengl.txt
+          vulkaninfo --summary > autotest/vulkan.txt 2>&1
+          setsid gradle --no-daemon -p engine/client runClient > autotest/client-console.log 2>&1 &
+          game_pid=$!
+          log=engine/client/run/logs/latest.log
+          for i in $(seq 1 180); do
+            if ! kill -0 "$game_pid" 2>/dev/null; then echo 'Client exited prematurely'; exit 1; fi
+            if [ -f "$log" ] && grep -q 'Native mesh probe: FALLBACK' "$log"; then echo 'JNI or wgpu probe failed'; exit 1; fi
+            if [ -f "$log" ] && grep -q 'Native mesh probe: PROBE_OK' "$log" && grep -q 'Created:.*textures/atlas/blocks.png' "$log"; then
+              sleep 15
+              import -window root autotest/minecraft.png
+              kill -0 "$game_pid"
+              if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
+              echo 'JNI, wgpu pipeline and client atlas startup passed'
+              exit 0
+            fi
+            sleep 5
+          done
+          import -window root autotest/timeout.png || true
+          echo 'Timed out waiting for client startup'
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zexora-autotest-report
+          path: |
+            autotest/
+            engine/client/run/logs/
+            engine/client/run/crash-reports/
+          if-no-files-found: warn
