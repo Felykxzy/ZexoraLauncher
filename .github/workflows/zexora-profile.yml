@@ -1,0 +1,126 @@
+name: Zexora Engine Profile
+on:
+  workflow_dispatch:
+  push:
+    branches: [experimental/zexora-engine]
+    paths: ['.github/workflows/zexora-profile.yml']
+permissions:
+  contents: read
+concurrency:
+  group: zexora-profile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ZEXORA_AUTOTEST: '1'
+      WGPU_BACKEND: vulkan
+      XDG_RUNTIME_DIR: /tmp/zexora-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Install virtual display and Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools imagemagick x11-utils openbox
+          mkdir -p "$XDG_RUNTIME_DIR" engine/client/run/config engine/client/run/zexora-native autotest
+          chmod 700 "$XDG_RUNTIME_DIR"
+      - run: cargo build --release --manifest-path engine/Cargo.toml
+      - name: Run instrumented engine session
+        shell: bash
+        run: |
+          set -uo pipefail
+          export DISPLAY=:99
+          export GLFW_PLATFORM=x11
+          unset WAYLAND_DISPLAY
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset -nolisten tcp > autotest/xvfb.log 2>&1 &
+          xvfb_pid=$!
+          trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do if xdpyinfo >/dev/null 2>&1; then break; fi; sleep 1; done
+          openbox > autotest/window-manager.log 2>&1 &
+          cp engine/target/release/libzexora_native.so engine/client/run/zexora-native/
+
+          # Generate once and let Minecraft shut down normally to flush player and chunk data.
+          rm -rf engine/client/run/saves engine/client/run/logs
+          printf 'preset=BALANCED\nexperimental=false\n' > engine/client/run/config/zexora-engine.properties
+          printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\nenableVsync:false\nmaxFps:260\npauseOnLostFocus:false\n' > engine/client/run/options.txt
+          if ! ZEXORA_BENCH=1 ZEXORA_BENCH_PREPARE=1 timeout 600 gradle --no-daemon -p engine/client runClient > autotest/reference-console.log 2>&1; then
+            tail -100 autotest/reference-console.log
+            exit 1
+          fi
+          grep -q 'Zexora Benchmark: saving reference world' engine/client/run/logs/latest.log || exit 1
+          cp engine/client/run/logs/latest.log autotest/reference-latest.log
+          mapfile -t worlds < <(find engine/client/run/saves -mindepth 2 -maxdepth 2 -name level.dat -printf '%h\n')
+          if [ "${#worlds[@]}" -ne 1 ]; then echo "Expected exactly one reference world"; exit 1; fi
+          world_name=$(basename "${worlds[0]}")
+          mkdir -p reference-save
+          cp -a "${worlds[0]}" reference-save/world || exit 1
+          rm -f reference-save/world/session.lock
+          (cd reference-save/world && find . -type f -print0 | sort -z | xargs -0 sha256sum) > autotest/reference.sha256
+
+          run_game() {
+            label="$1"; experimental="$2"
+            echo "=== $label (experimental=$experimental) ==="
+            rm -rf engine/client/run/saves engine/client/run/logs
+            mkdir -p engine/client/run/saves
+            cp -a reference-save/world "engine/client/run/saves/$world_name" || exit 1
+            (cd "engine/client/run/saves/$world_name" && sha256sum -c "$GITHUB_WORKSPACE/autotest/reference.sha256") > "autotest/$label-restore.log" || exit 1
+            printf 'preset=BALANCED\nexperimental=%s\n' "$experimental" > engine/client/run/config/zexora-engine.properties
+            # No vsync / FPS cap, never pause when the window loses focus, skip first-launch screens.
+            printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\nenableVsync:false\nmaxFps:260\npauseOnLostFocus:false\n' > engine/client/run/options.txt
+            ZEXORA_PROFILE=1 ZEXORA_BENCH=1 ZEXORA_BENCH_LABEL="$label" setsid gradle --no-daemon -p engine/client runClient --args="--quickPlaySingleplayer \"$world_name\"" > "autotest/$label-console.log" 2>&1 &
+            pid=$!
+            log=engine/client/run/logs/latest.log
+            for i in $(seq 1 120); do
+              if [ -f "$log" ] && grep -q 'Zexora Benchmark: \(label\|cancelled\)' "$log" && grep -q 'avg_fps\|cancelled' "$log"; then break; fi
+              kill -0 "$pid" 2>/dev/null || { echo "game exited early"; break; }
+              sleep 5
+            done
+            import -window root "autotest/$label.png" || true
+            { [ -f "$log" ] && grep 'Zexora Benchmark:' "$log"; } > "autotest/$label.txt" || true
+            cp "$log" "autotest/$label-latest.log" 2>/dev/null || true
+            cat "autotest/$label.txt" || true
+            kill -- -"$pid" 2>/dev/null || true
+            sleep 8
+          }
+
+          run_game engine-profile true
+          set -e
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import re, pathlib
+          log = pathlib.Path("autotest/engine-profile-latest.log").read_text()
+          for marker in ("Native mesh probe: PROBE_OK", "Zexora AutoTest: chunk draw OK", "avg_fps="):
+              if marker not in log:
+                  raise SystemExit("Missing marker: " + marker)
+          rows = [dict(re.findall(r"(\w+)=([\d.]+)", line)) for line in log.splitlines() if "Zexora Profile " in line]
+          if not rows:
+              raise SystemExit("No profile samples")
+          print("### Engine profile (CPU wall time, software rendering)")
+          print("| Stage | Calls | Total ms | Mean ms/call |")
+          print("|---|---:|---:|---:|")
+          for stage in ("SNAPSHOT", "MESH", "UPLOAD", "DRAW"):
+              n = sum(int(r[stage+"_count"]) for r in rows)
+              ms = sum(float(r[stage+"_total_ms"]) for r in rows)
+              if n == 0:
+                  raise SystemExit("No samples for " + stage)
+              print(f"| {stage} | {n} | {ms:.2f} | {ms/n:.3f} |")
+          for key in ("cache_estimated_bytes", "heap_used_bytes", "pending"):
+              print(f"- Peak sampled {key}: {max(int(r[key]) for r in rows)}")
+          print(f"- Draw calls: {sum(int(r['draw_calls']) for r in rows)}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zexora-profile-report
+          path: |
+            autotest/
+          if-no-files-found: warn
