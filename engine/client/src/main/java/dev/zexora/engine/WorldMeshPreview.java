@@ -17,6 +17,8 @@ public final class WorldMeshPreview {
  private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){}
  private static final ArrayDeque<Pending> pending=new ArrayDeque<>();
  private static boolean reportedDraw;
+ public static int testVertexCount(GpuChunkCache.Key key){return cache.contains(key)?testCounts.getOrDefault(key,-1):0;}
+ private static final Map<GpuChunkCache.Key,Integer> testCounts=new HashMap<>();
  private static final Matrix4f clipMatrix=new Matrix4f();
  private static final Matrix4f modelMatrix=new Matrix4f();
  private static final FrustumIntersection frustum=new FrustumIntersection();
@@ -29,9 +31,9 @@ public final class WorldMeshPreview {
  }
  public static void invalidate(GpuChunkCache.Key key){
   pending.removeIf(p->p.x()==key.x()&&p.y()==key.y()&&p.z()==key.z());
-  active.remove(key);cache.remove(key);
+  active.remove(key);cache.remove(key);testCounts.remove(key);
  }
- public static void clear(){pending.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
+ public static void clear(){pending.clear();testCounts.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
   active.removeIf(k->{if(Math.abs(k.x()-x)>32||Math.abs(k.y()-y)>16||Math.abs(k.z()-z)>32){cache.remove(k);return true;}return false;});
   pending.removeIf(p->Math.abs(p.x()-x)>32||Math.abs(p.y()-y)>16||Math.abs(p.z()-z)>32);
@@ -78,7 +80,8 @@ public final class WorldMeshPreview {
   if(built==null)return;
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
   try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
-  if(cache.put(key,buffer,count*28))active.add(key);
+  if(cache.put(key,buffer,count*28)){active.add(key);if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)count);}
+  testCounts.keySet().removeIf(k->!cache.contains(k));
   // Evictions happen only on upload; do not touch every LRU entry each frame.
   active.removeIf(k->!cache.contains(k));
  }
