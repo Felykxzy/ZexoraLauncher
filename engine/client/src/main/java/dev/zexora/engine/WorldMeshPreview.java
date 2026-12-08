@@ -18,9 +18,25 @@ public final class WorldMeshPreview {
  private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes){}
  private static final Identifier[] TEXTURES={
   Identifier.of("minecraft","textures/block/stone.png"),
-  Identifier.of("minecraft","textures/block/dirt.png")
+  Identifier.of("minecraft","textures/block/dirt.png"),
+  Identifier.of("minecraft","textures/block/cobblestone.png"),
+  Identifier.of("minecraft","textures/block/granite.png"),
+  Identifier.of("minecraft","textures/block/diorite.png"),
+  Identifier.of("minecraft","textures/block/andesite.png"),
+  Identifier.of("minecraft","textures/block/deepslate.png"),
+  Identifier.of("minecraft","textures/block/cobbled_deepslate.png"),
+  Identifier.of("minecraft","textures/block/sand.png"),
+  Identifier.of("minecraft","textures/block/red_sand.png"),
+  Identifier.of("minecraft","textures/block/gravel.png"),
+  Identifier.of("minecraft","textures/block/oak_planks.png"),
+  Identifier.of("minecraft","textures/block/spruce_planks.png"),
+  Identifier.of("minecraft","textures/block/birch_planks.png"),
+  Identifier.of("minecraft","textures/block/bricks.png"),
+  Identifier.of("minecraft","textures/block/stone_bricks.png"),
+  Identifier.of("minecraft","textures/block/netherrack.png"),
+  Identifier.of("minecraft","textures/block/end_stone.png")
  };
- private static final VertexBuffer[] buffers=new VertexBuffer[2];
+ private static final VertexBuffer[] buffers=new VertexBuffer[TEXTURES.length];
  private static Pending pending;
  private static ClientWorld owner;
  private static int x,y,z;
@@ -41,7 +57,7 @@ public final class WorldMeshPreview {
   if(nv<=0 || ni<=0 || nv>98304 || ni>147456 || nv%4!=0 || ni%6!=0 || 8L+28L*nv+4L*ni!=p.bytes().length)return;
   int[] indices=new int[ni];
   for(int i=0;i<ni;i++){indices[i]=data.getInt(8+28*nv+4*i);if(indices[i]<0||indices[i]>=nv)return;}
-  for(int material=1;material<=2;material++){
+  for(int material=1;material<=TEXTURES.length;material++){
    boolean found=false;
    for(int i:indices)if(data.getInt(8+28*i+24)==material){found=true;break;}
    if(!found)continue;
@@ -51,10 +67,9 @@ public final class WorldMeshPreview {
     if(data.getInt(o+24)!=material)continue;
     float px=data.getFloat(o),py=data.getFloat(o+4),pz=data.getFloat(o+8);
     float nx=data.getFloat(o+12),ny=data.getFloat(o+16),nz=data.getFloat(o+20);
-    // Greedy mesh emits four consecutive corners per face.
-    int corner=i%4;
-    float u=(corner==1||corner==2)?1f:0f;
-    float v=(corner>=2)?1f:0f;
+    // Project local voxel coordinates onto the face plane; standalone textures repeat.
+    float u=Math.abs(nx)>0.5f?pz:px;
+    float v=Math.abs(ny)>0.5f?pz:-py;
     var sample=BlockPos.ofFloored(p.x()+px+nx*0.5,p.y()+py+ny*0.5,p.z()+pz+nz*0.5);
     int sky=p.world().getLightLevel(LightType.SKY,sample);
     int block=p.world().getLightLevel(LightType.BLOCK,sample);
@@ -85,8 +100,20 @@ public final class WorldMeshPreview {
    for(int i=0;i<buffers.length;i++){
     if(buffers[i]==null)continue;
     RenderSystem.setShaderTexture(0,TEXTURES[i]);
+    // Explicit repeat avoids relying on resource texture defaults.
+    int texture=RenderSystem.getShaderTexture(0);
+    org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,texture);
+    int wrapS=org.lwjgl.opengl.GL11.glGetTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S);
+    int wrapT=org.lwjgl.opengl.GL11.glGetTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T);
+    org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S,org.lwjgl.opengl.GL11.GL_REPEAT);
+    org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T,org.lwjgl.opengl.GL11.GL_REPEAT);
+    try{
     buffers[i].bind();
     buffers[i].draw(model,projection,RenderSystem.getShader());
+    }finally{
+     org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S,wrapS);
+     org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D,org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T,wrapT);
+    }
    }
   }finally{
    VertexBuffer.unbind();
