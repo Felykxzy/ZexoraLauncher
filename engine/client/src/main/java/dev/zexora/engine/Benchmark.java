@@ -21,7 +21,7 @@ import net.fabricmc.loader.api.FabricLoader;
  * "before / after" comparison is possible on the same world and spot.
  */
 public final class Benchmark {
-    public static final int WARMUP_SECONDS = 3;
+    public static final int WARMUP_SECONDS = 30;
     public static final int MEASURE_SECONDS = 20;
 
     /** Result of one run. */
@@ -38,6 +38,8 @@ public final class Benchmark {
     private static float startYaw;
     private static float startPitch;
     private static String label = "";
+    private static boolean automated;
+    private static double originX, originY, originZ;
 
     private Benchmark() {}
 
@@ -54,6 +56,12 @@ public final class Benchmark {
         count = 0;
         startYaw = client.player.getYaw();
         startPitch = client.player.getPitch();
+        automated = "1".equals(System.getenv("ZEXORA_BENCH"));
+        originX=client.player.getX(); originY=client.player.getY(); originZ=client.player.getZ();
+        if (automated) {
+            client.player.setYaw(0f);
+            LOG.info("Zexora Benchmark: scene label={} position={},{},{} yaw=0 pitch=0", label, originX, originY, originZ);
+        }
         client.player.setPitch(0f);
     }
 
@@ -77,13 +85,14 @@ public final class Benchmark {
         // A menu or the pause screen would spoil the numbers.
         if (client.currentScreen != null) { cancel(client, "a menu was opened"); return; }
 
-        client.player.setYaw((float) (startYaw + 360.0 * Math.max(0, elapsed - WARMUP_SECONDS) / MEASURE_SECONDS));
+        if (automated && client.player.squaredDistanceTo(originX, originY, originZ) > 0.01) { cancel(client, "player moved"); return; }
+        client.player.setYaw((float) ((automated ? 0f : startYaw) + 360.0 * Math.max(0, elapsed - WARMUP_SECONDS) / MEASURE_SECONDS));
         client.player.setPitch(0f);
 
         if (elapsed >= WARMUP_SECONDS && lastNanos != 0 && count < frames.length) {
             frames[count++] = now - lastNanos;
         }
-        lastNanos = now;
+        lastNanos = elapsed >= WARMUP_SECONDS ? now : 0;
 
         int left = (int) Math.ceil(total - elapsed);
         String text = elapsed < WARMUP_SECONDS
@@ -118,7 +127,7 @@ public final class Benchmark {
         long sum = 0;
         for (long f : sorted) sum += f;
         double avgMs = sum / 1e6 / sorted.length;
-        int worstCount = Math.max(1, sorted.length / 100);
+        int worstCount = Math.max(1, (sorted.length + 99) / 100);
         long worstSum = 0;
         for (int i = sorted.length - worstCount; i < sorted.length; i++) worstSum += sorted[i];
         double low1Ms = worstSum / 1e6 / worstCount;
