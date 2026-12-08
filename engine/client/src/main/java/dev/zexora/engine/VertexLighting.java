@@ -27,7 +27,7 @@ public final class VertexLighting {
   boolean od=world.getBlockState(d).isOpaqueFullCube();
   float sum=0;
   for(BlockPos p:new BlockPos[]{center,a,b,oa&&ob?center:d}){
-   sum+=brightness(world.getLightLevel(LightType.SKY,p),world.getLightLevel(LightType.BLOCK,p),0);
+   sum+=brightness(world.getLightLevel(LightType.SKY,p),world.getLightLevel(LightType.BLOCK,p),world.getAmbientDarkness());
   }
   float shade=ny>0?1f:ny<0?.5f:Math.abs(nx)>.5f?.6f:.8f;
   return Math.max(0,Math.min(255,Math.round(255*sum*.25f*shade*ao(oa,ob,od))));
