@@ -3,6 +3,7 @@ package dev.zexora.engine;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gl.ShaderProgramKeys;
 import net.minecraft.client.gl.VertexBuffer;
+import net.minecraft.client.gl.GlUsage;
 import net.minecraft.client.render.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
@@ -42,7 +43,7 @@ public final class WorldMeshPreview {
    builder.vertex(data.getFloat(o),data.getFloat(o+4),data.getFloat(o+8)).color(r,g,b,255);
   }
   try(var built=builder.end()){
-   buffer=new VertexBuffer(VertexBuffer.Usage.STATIC);
+   buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
    buffer.bind();
    try{buffer.upload(built);}finally{VertexBuffer.unbind();}
   }
