@@ -1,5 +1,5 @@
 name: Zexora Engine Benchmark
-# Runs the game twice in a virtual display (engine off, then engine on) and compares FPS.
+# Five paired runs, alternating order; compare median FPS and report spread.
 # Start it by putting [bench] in a commit message on this branch, or with "Run workflow".
 # The numbers come from software rendering (no real GPU), so only the DIFFERENCE between the two runs means anything.
 on:
@@ -16,7 +16,7 @@ jobs:
   benchmark:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
       ZEXORA_AUTOTEST: '1'
@@ -39,7 +39,7 @@ jobs:
           mkdir -p "$XDG_RUNTIME_DIR" engine/client/run/config engine/client/run/zexora-native autotest
           chmod 700 "$XDG_RUNTIME_DIR"
       - run: cargo build --release --manifest-path engine/Cargo.toml
-      - name: Run both measurements
+      - name: Run five paired measurements
         shell: bash
         run: |
           set -uo pipefail
@@ -76,32 +76,42 @@ jobs:
             sleep 8
           }
 
-          run_game vanilla false
-          run_game engine true
+          for n in $(seq 1 5); do
+            if (( n % 2 )); then
+              run_game "vanilla-$n" false
+              run_game "engine-$n" true
+            else
+              run_game "engine-$n" true
+              run_game "vanilla-$n" false
+            fi
+          done
 
+          set -e
           python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import re
+          import re, statistics
           rows = {}
-          for label in ("vanilla", "engine"):
-              try:
-                  text = open(f"autotest/{label}.txt").read()
-              except OSError:
-                  text = ""
-              m = re.search(r"avg_fps=([\d.]+) low1_fps=([\d.]+) min_fps=([\d.]+) max_fps=([\d.]+) worst_ms=([\d.]+) frames=(\d+) view_distance=(\d+)", text)
-              rows[label] = [float(x) for x in m.groups()] if m else None
-          print("### Zexora Engine benchmark (software rendering, relative only)\n")
-          print("| run | avg FPS | worst 1% FPS | min FPS | max FPS | frames | view distance |")
-          print("|---|---|---|---|---|---|---|")
-          for label, r in rows.items():
-              if r is None:
-                  print(f"| {label} | no result | | | | | |")
-              else:
-                  print(f"| {label} | {r[0]:.1f} | {r[1]:.1f} | {r[2]:.1f} | {r[3]:.1f} | {int(r[5])} | {int(r[6])} |")
-          v, e = rows["vanilla"], rows["engine"]
-          if v and e and v[0] > 0:
-              print(f"\nEngine vs vanilla: average FPS {100.0 * (e[0] / v[0] - 1):+.1f}%, worst 1% {100.0 * (e[1] / v[1] - 1):+.1f}%")
-          else:
-              print("\nNo comparison: at least one run produced no result (see the uploaded logs).")
+          print("### Zexora benchmark — five paired runs (software rendering)")
+          print("| Pair | Vanilla FPS | Engine FPS | Vanilla 1% low | Engine 1% low | FPS delta | 1% delta |")
+          print("|---|---:|---:|---:|---:|---:|---:|")
+          for n in range(1, 6):
+              for mode in ("vanilla", "engine"):
+                  label = f"{mode}-{n}"
+                  with open(f"autotest/{label}.txt") as f:
+                      m = re.search(r"avg_fps=([\d.]+) low1_fps=([\d.]+) min_fps=([\d.]+) max_fps=([\d.]+) worst_ms=([\d.]+) frames=(\d+) view_distance=(\d+)", f.read())
+                  if not m:
+                      raise SystemExit(f"Missing measurement: {label}")
+                  r = list(map(float, m.groups()))
+                  if min(r[:2]) <= 0 or r[5] < 30 or r[6] != 12:
+                      raise SystemExit(f"Invalid measurement: {label}: {r}")
+                  rows[mode,n] = r
+              v,e = rows["vanilla",n],rows["engine",n]
+              print(f"| {n} | {v[0]:.1f} | {e[0]:.1f} | {v[1]:.1f} | {e[1]:.1f} | {100*(e[0]/v[0]-1):+.1f}% | {100*(e[1]/v[1]-1):+.1f}% |")
+          for i,name in enumerate(("average FPS","1% low")):
+              ratios = [100*(rows["engine",n][i]/rows["vanilla",n][i]-1) for n in range(1,6)]
+              print(f"\n{name}: median paired delta {statistics.median(ratios):+.1f}%; range {min(ratios):+.1f}% to {max(ratios):+.1f}%")
+              for mode in ("vanilla","engine"):
+                  values = [rows[mode,n][i] for n in range(1,6)]
+                  print(f"{mode}: median {statistics.median(values):.1f} FPS; range {min(values):.1f}–{max(values):.1f}")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
