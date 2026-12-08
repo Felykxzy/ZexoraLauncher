@@ -26,6 +26,7 @@ public abstract class ChunkProbeMixin {
   var client=(MinecraftClient)(Object)this;
   if(client.world!=zexora$world){zexora$world=client.world;zexora$scheduled.clear();zexora$snapshots.clear();zexora$versions.clear();WorldMeshPreview.clear();}
   if(client.world==null || client.player==null || EngineRuntime.status()!=EngineRuntime.Status.PROBE_OK)return;
+  Alpha3WorldTest.tick(client);
   var pos=client.player.getBlockPos();
   int cx=pos.getX() & ~15, cy=pos.getY() & ~15, cz=pos.getZ() & ~15;
   zexora$scheduled.removeIf(k->Math.abs(k.x()-cx)>32||Math.abs(k.z()-cz)>32||Math.abs(k.y()-cy)>16);
