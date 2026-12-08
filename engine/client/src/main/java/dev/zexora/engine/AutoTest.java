@@ -106,6 +106,9 @@ public final class AutoTest {
             return;
         }
 
+        if (BENCH && screen instanceof CreateWorldScreen create) {
+            create.getWorldCreator().setSeed("20261208");
+        }
         String key;
         if (screen instanceof TitleScreen) key = "menu.singleplayer";
         else if (screen instanceof CreateWorldScreen) key = "selectWorld.create";
