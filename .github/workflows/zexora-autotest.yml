@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 25
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
+      ZEXORA_AUTOTEST: '1'
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
     steps:
@@ -69,30 +70,28 @@ jobs:
               import -window root autotest/minecraft.png
               window=$(xdotool search --onlyvisible --name 'Minecraft' | tail -1)
               xdotool windowactivate --sync "$window"
-              # English default UI, fixed window dimensions; navigate by keyboard.
-              xdotool key Tab Return
-              sleep 8
+              xdotool windowsize "$window" 1000 600
+              sleep 3
+              # Title screen: singleplayer button is centered, height/4 + 48.
+              xdotool mousemove --window "$window" 500 220 click 1
+              sleep 12
               import -window root autotest/world-menu.png
-              # Do not mark a menu screenshot as an in-world pass.
-              xdotool key Tab Return
-              sleep 5
+              # Fresh run directory opens the create-world screen directly.
+              xdotool mousemove --window "$window" 250 558 click 1
+              sleep 8
               import -window root autotest/create-world.png
-              xdotool key Return
               for attempt in $(seq 1 60); do
-                if grep -q 'joined the game' "$log"; then
-                  sleep 20
+                if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: chunk draw OK' "$log"; then
                   import -window root autotest/world.png
-                  if grep -q 'Zexora AutoTest: chunk draw OK' "$log"; then exit 0; fi
-                  echo 'World loaded but native draw not verified'; exit 1
+                  if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
+                  exit 0
                 fi
                 kill -0 "$game_pid" || exit 1
                 sleep 5
               done
-              echo 'World creation not verified'; exit 1
-              kill -0 "$game_pid"
-              if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
-              echo 'JNI, wgpu pipeline and client atlas startup passed'
-              exit 0
+              import -window root autotest/world-timeout.png || true
+              tail -n 150 "$log"
+              echo 'World entry or native draw not verified'; exit 1
             fi
             sleep 5
           done
