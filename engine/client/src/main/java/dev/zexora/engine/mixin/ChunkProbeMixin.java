@@ -26,6 +26,7 @@ public abstract class ChunkProbeMixin {
   var client=(MinecraftClient)(Object)this;
   if(client.world!=zexora$world){zexora$world=client.world;zexora$scheduled.clear();zexora$snapshots.clear();zexora$versions.clear();WorldMeshPreview.clear();}
   if(client.world==null || client.player==null || EngineRuntime.status()!=EngineRuntime.Status.PROBE_OK)return;
+  if(zexora$alpha3)SectionInvalidation.bind(client.world,this::zexora$invalidate);
   Alpha3WorldTest.tick(client);
   var pos=client.player.getBlockPos();
   int cx=pos.getX() & ~15, cy=pos.getY() & ~15, cz=pos.getZ() & ~15;
@@ -75,6 +76,10 @@ public abstract class ChunkProbeMixin {
    }));
    return;
   }
+ }
+ @Unique private void zexora$invalidate(GpuChunkCache.Key key){
+  zexora$scheduled.remove(key);zexora$snapshots.remove(key);zexora$versions.remove(key);
+  WorldMeshPreview.invalidate(key);
  }
  @Unique private static short[] zexora$halo(ClientWorld world,GpuChunkCache.Key k){
   short[] halo=new short[1536];
