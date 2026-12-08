@@ -23,6 +23,7 @@ public final class AutoTest {
     private static final boolean ON = "1".equals(System.getenv("ZEXORA_AUTOTEST"));
     private static final long WAIT_MS = 4000;
     private static final boolean BENCH = "1".equals(System.getenv("ZEXORA_BENCH"));
+    private static final boolean PREPARE = "1".equals(System.getenv("ZEXORA_BENCH_PREPARE"));
     private static final String BENCH_LABEL = System.getenv("ZEXORA_BENCH_LABEL") == null ? "bench" : System.getenv("ZEXORA_BENCH_LABEL");
 
     private static Screen current;
@@ -57,7 +58,12 @@ public final class AutoTest {
                     else if (seconds - worldSince >= 30) {
                         benchStarted = true;
                         LOG.info("Zexora Benchmark: starting label={}", BENCH_LABEL);
-                        mc.execute(() -> Benchmark.start(mc, BENCH_LABEL));
+                        mc.execute(() -> {
+                            if (PREPARE) {
+                                LOG.info("Zexora Benchmark: saving reference world");
+                                mc.scheduleStop();
+                            } else Benchmark.start(mc, BENCH_LABEL);
+                        });
                     }
                 }
                 if (seconds % 10 != 0) continue;
