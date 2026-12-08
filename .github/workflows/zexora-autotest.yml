@@ -30,7 +30,7 @@ jobs:
       - name: Install virtual display and Mesa
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools imagemagick
+          sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools imagemagick x11-utils xdotool openbox
           mkdir -p "$XDG_RUNTIME_DIR" engine/client/run/config engine/client/run/zexora-native autotest
           chmod 700 "$XDG_RUNTIME_DIR"
       - run: cargo test --manifest-path engine/Cargo.toml
@@ -53,17 +53,24 @@ jobs:
           }
           trap cleanup EXIT
           for i in $(seq 1 20); do if xdpyinfo >/dev/null 2>&1; then break; fi; sleep 1; done
+          openbox > autotest/window-manager.log 2>&1 &
           glxinfo -B | tee autotest/opengl.txt
           vulkaninfo --summary > autotest/vulkan.txt 2>&1
-          setsid gradle --no-daemon -p engine/client runClient > autotest/client-console.log 2>&1 &
+          setsid gradle --no-daemon --stacktrace -p engine/client runClient > autotest/client-console.log 2>&1 &
           game_pid=$!
           log=engine/client/run/logs/latest.log
           for i in $(seq 1 180); do
-            if ! kill -0 "$game_pid" 2>/dev/null; then echo 'Client exited prematurely'; exit 1; fi
+            if ! kill -0 "$game_pid" 2>/dev/null; then echo 'Client exited prematurely'; tail -n 200 autotest/client-console.log; if [ -f "$log" ]; then tail -n 150 "$log"; fi; exit 1; fi
             if [ -f "$log" ] && grep -q 'Native mesh probe: FALLBACK' "$log"; then echo 'JNI or wgpu probe failed'; exit 1; fi
             if [ -f "$log" ] && grep -q 'Native mesh probe: PROBE_OK' "$log" && grep -q 'Created:.*textures/atlas/blocks.png' "$log"; then
               sleep 15
               import -window root autotest/minecraft.png
+              window=$(xdotool search --onlyvisible --name 'Minecraft' | tail -1)
+              xdotool windowactivate --sync "$window"
+              # English default UI, fixed window dimensions; navigate by keyboard.
+              xdotool key Tab Return
+              sleep 8
+              import -window root autotest/world-menu.png
               kill -0 "$game_pid"
               if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
               echo 'JNI, wgpu pipeline and client atlas startup passed'
