@@ -33,11 +33,17 @@ public abstract class ChunkProbeMixin {
    zexora$scheduled.add(key);
    long snapshotStart=EngineProfiler.start();
    short[] blocks=new short[4096];var palette=new BlockPalette();
+   boolean eligible=true;
    for(int z=0;z<16;z++)for(int y=0;y<16;y++)for(int x=0;x<16;x++){
     var p=new BlockPos(bx+x,by+y,bz+z);
-    blocks[x+16*(y+16*z)]=palette.encode(client.world.getBlockState(p),client.world,p);
+    var state=client.world.getBlockState(p);
+    if(!SectionEligibility.supports(state))eligible=false;
+    short material=palette.encode(state,client.world,p);
+    if(!state.isAir() && material==0)eligible=false;
+    blocks[x+16*(y+16*z)]=material;
    }
    EngineProfiler.end(EngineProfiler.Stage.SNAPSHOT,snapshotStart);
+   if("1".equals(System.getenv("ZEXORA_ALPHA3")) && !eligible)return;
    var world=client.world;var textures=List.copyOf(palette.textures());
    zexora$inFlight++;
    CompletableFuture.supplyAsync(()->{long t=EngineProfiler.start();try{return NativeBridge.buildMesh(blocks);}finally{EngineProfiler.end(EngineProfiler.Stage.MESH,t);}},zexora$workers).whenComplete((mesh,error)->client.execute(()->{
