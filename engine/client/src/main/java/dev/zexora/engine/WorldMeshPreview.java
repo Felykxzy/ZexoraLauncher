@@ -82,30 +82,24 @@ public final class WorldMeshPreview {
   active.removeIf(k->cache.get(k)==null);
   var pos=camera.getPos();
   frustum.set(clipMatrix.set(projection).mul(view),false);
+  for(var key:active){
+  // Match the preview's actual camera-relative position, including its debug Y offset.
+  float x=(float)(key.x()-pos.x),y=(float)(key.y()+24-pos.y),z=(float)(key.z()-pos.z);
+  if(!frustum.testAab(x-.01f,y-.01f,z-.01f,x+16.01f,y+16.01f,z+16.01f))continue;
+  var buffer=cache.get(key);if(buffer==null)continue;
+  var model=new Matrix4f(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
-  boolean stateChanged=false;
   try{
-   for(var key:active){
-    // Match the preview's actual camera-relative position, including its debug Y offset.
-    float x=(float)(key.x()-pos.x),y=(float)(key.y()+24-pos.y),z=(float)(key.z()-pos.z);
-    if(!frustum.testAab(x-.01f,y-.01f,z-.01f,x+16.01f,y+16.01f,z+16.01f))continue;
-    var buffer=cache.get(key);if(buffer==null)continue;
-    var model=new Matrix4f(view).translate(x,y,z);
-    if(!stateChanged){
-     stateChanged=true;
-     RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
-     RenderSystem.setShaderTexture(0,SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
-    }
-    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());
-    if(!reportedDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
-     int error=org.lwjgl.opengl.GL11.glGetError();
-     if(error!=0)throw new IllegalStateException("OpenGL error after chunk draw: "+error);
-     reportedDraw=true;
-     org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: chunk draw OK");
-    }
+   RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+   RenderSystem.setShaderTexture(0,SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
+   buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());
+   if(!reportedDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+    int error=org.lwjgl.opengl.GL11.glGetError();
+    if(error!=0)throw new IllegalStateException("OpenGL error after chunk draw: "+error);
+    reportedDraw=true;
+    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: chunk draw OK");
    }
-  }finally{
-   if(stateChanged){VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);}
+  }finally{VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);}
   }
  }
 }
