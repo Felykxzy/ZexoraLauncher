@@ -19,7 +19,7 @@ public final class BlockPalette {
    var quads=model.getQuads(state,face,random);
    if(quads.size()!=1)return 0;
    var quad=quads.get(0);
-   if(quad.hasTint())return 0;
+   if(quad.hasTint()||!CubeFaceValidation.valid(quad.getVertexData(),face.getAxis().ordinal(),face.getDirection()==net.minecraft.util.math.Direction.AxisDirection.POSITIVE,quad.getSprite().getMinU(),quad.getSprite().getMaxU(),quad.getSprite().getMinV(),quad.getSprite().getMaxV()))return 0;
    var candidate=quad.getSprite().getContents().getId();
    if(sprite!=null&&!sprite.equals(candidate))return 0;
    sprite=candidate;
