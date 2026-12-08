@@ -67,10 +67,7 @@ public final class WorldMeshPreview {
      float px=a[0]+du[0]*(u+cu)/w+dv[0]*(v+cv)/h;
      float py=a[1]+du[1]*(u+cu)/w+dv[1]*(v+cv)/h;
      float pz=a[2]+du[2]*(u+cu)/w+dv[2]*(v+cv)/h;
-     var sample=BlockPos.ofFloored(p.x()+px+nx*.5,p.y()+py+ny*.5,p.z()+pz+nz*.5);
-     float ambient=.2f+.8f*Math.max(p.world().getLightLevel(LightType.SKY,sample),p.world().getLightLevel(LightType.BLOCK,sample))/15f;
-     float shade=ny>0?1f:ny<0?.5f:Math.abs(nx)>.5f?.6f:.8f;
-     int light=Math.max(0,Math.min(255,Math.round(255*ambient*shade)));
+     int light=VertexLighting.sample(p.world(),p.x()+px,p.y()+py,p.z()+pz,nx,ny,nz,du,dv,w,h,cu,cv);
      builder.vertex(px,py,pz).texture(cu==0?sprite.getMinU():sprite.getMaxU(),cv==0?sprite.getMinV():sprite.getMaxV()).color(light,light,light,255);
      count++;
     }
