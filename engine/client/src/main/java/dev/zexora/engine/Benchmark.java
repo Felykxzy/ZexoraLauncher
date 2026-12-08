@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.Arrays;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
@@ -26,6 +28,8 @@ public final class Benchmark {
     public record Result(int frames, double avgFps, double low1PercentFps, double minFps, double maxFps,
                          double worstFrameMs, int viewDistance, long usedMemoryMiB) {}
 
+    private static final Logger LOG = LoggerFactory.getLogger("ZexoraEngine");
+    private static volatile boolean done;
     private static boolean running;
     private static long startNanos;
     private static long lastNanos;
@@ -38,6 +42,7 @@ public final class Benchmark {
     private Benchmark() {}
 
     public static boolean isRunning() { return running; }
+    public static boolean isDone() { return done; }
 
     public static void start(MinecraftClient client, String runLabel) {
         if (client.player == null || client.world == null) return;
@@ -57,6 +62,8 @@ public final class Benchmark {
         restoreCamera(client);
         running = false;
         say(client, "Zexora FPS test stopped: " + reason);
+        LOG.warn("Zexora Benchmark: cancelled label={} reason={}", label, reason);
+        done = true;
     }
 
     /** Called once per frame at the end of the HUD render. */
@@ -92,9 +99,13 @@ public final class Benchmark {
         restoreCamera(client);
         Result r = summarize(Arrays.copyOf(frames, count),
                 client.options.getViewDistance().getValue(), usedMemoryMiB());
-        if (r == null) { say(client, "Zexora FPS test: not enough frames"); return; }
+        if (r == null) { say(client, "Zexora FPS test: not enough frames"); LOG.warn("Zexora Benchmark: cancelled label={} reason=not enough frames", label); done = true; return; }
         say(client, String.format("Zexora FPS test: average %.0f FPS, worst 1%% %.0f FPS, min %.0f, max %.0f (view distance %d)",
                 r.avgFps(), r.low1PercentFps(), r.minFps(), r.maxFps(), r.viewDistance()));
+        LOG.info(String.format(java.util.Locale.ROOT,
+                "Zexora Benchmark: label=%s avg_fps=%.1f low1_fps=%.1f min_fps=%.1f max_fps=%.1f worst_ms=%.1f frames=%d view_distance=%d",
+                label, r.avgFps(), r.low1PercentFps(), r.minFps(), r.maxFps(), r.worstFrameMs(), r.frames(), r.viewDistance()));
+        done = true;
         try { append(r); }
         catch (IOException e) { say(client, "Could not write zexora-benchmarks.csv"); }
     }

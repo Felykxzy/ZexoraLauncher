@@ -22,6 +22,8 @@ public final class AutoTest {
     private static final Logger LOG = LoggerFactory.getLogger("ZexoraEngine");
     private static final boolean ON = "1".equals(System.getenv("ZEXORA_AUTOTEST"));
     private static final long WAIT_MS = 4000;
+    private static final boolean BENCH = "1".equals(System.getenv("ZEXORA_BENCH"));
+    private static final String BENCH_LABEL = System.getenv("ZEXORA_BENCH_LABEL") == null ? "bench" : System.getenv("ZEXORA_BENCH_LABEL");
 
     private static Screen current;
     private static long shownAt;
@@ -41,12 +43,23 @@ public final class AutoTest {
         if (!ON) return;
         Thread thread = new Thread(() -> {
             int seconds = 0;
+            int worldSince = -1;
+            boolean benchStarted = false;
             while (true) {
                 try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
                 seconds++;
                 MinecraftClient mc = MinecraftClient.getInstance();
                 if (mc == null) continue;
                 mc.execute(() -> { if (mc.currentScreen != null) onScreen(mc.currentScreen); });
+                // Benchmark mode: once in the world, let chunks load for 30 s, then run the FPS test.
+                if (BENCH && !benchStarted && mc.world != null && mc.player != null) {
+                    if (worldSince < 0) worldSince = seconds;
+                    else if (seconds - worldSince >= 30) {
+                        benchStarted = true;
+                        LOG.info("Zexora Benchmark: starting label={}", BENCH_LABEL);
+                        mc.execute(() -> Benchmark.start(mc, BENCH_LABEL));
+                    }
+                }
                 if (seconds % 10 != 0) continue;
                 Screen screen = mc.currentScreen;
                 LOG.info("Zexora AutoTest: t={}s screen={} overlay={} world={} fps={}", seconds,

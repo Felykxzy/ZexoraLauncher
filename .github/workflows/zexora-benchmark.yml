@@ -1,0 +1,112 @@
+name: Zexora Engine Benchmark
+# Runs the game twice in a virtual display (engine off, then engine on) and compares FPS.
+# Start it by putting [bench] in a commit message on this branch, or with "Run workflow".
+# The numbers come from software rendering (no real GPU), so only the DIFFERENCE between the two runs means anything.
+on:
+  push:
+    branches: [experimental/zexora-engine]
+    paths: ['engine/**', '.github/workflows/zexora-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: zexora-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ZEXORA_AUTOTEST: '1'
+      WGPU_BACKEND: vulkan
+      XDG_RUNTIME_DIR: /tmp/zexora-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Install virtual display and Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools imagemagick x11-utils openbox
+          mkdir -p "$XDG_RUNTIME_DIR" engine/client/run/config engine/client/run/zexora-native autotest
+          chmod 700 "$XDG_RUNTIME_DIR"
+      - run: cargo build --release --manifest-path engine/Cargo.toml
+      - name: Run both measurements
+        shell: bash
+        run: |
+          set -uo pipefail
+          export DISPLAY=:99
+          export GLFW_PLATFORM=x11
+          unset WAYLAND_DISPLAY
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset -nolisten tcp > autotest/xvfb.log 2>&1 &
+          xvfb_pid=$!
+          trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do if xdpyinfo >/dev/null 2>&1; then break; fi; sleep 1; done
+          openbox > autotest/window-manager.log 2>&1 &
+          cp engine/target/release/libzexora_native.so engine/client/run/zexora-native/
+
+          run_game() {
+            label="$1"; experimental="$2"
+            echo "=== $label (experimental=$experimental) ==="
+            rm -rf engine/client/run/saves engine/client/run/logs
+            printf 'preset=BALANCED\nexperimental=%s\n' "$experimental" > engine/client/run/config/zexora-engine.properties
+            # No vsync / FPS cap, never pause when the window loses focus, skip first-launch screens.
+            printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\nenableVsync:false\nmaxFps:260\npauseOnLostFocus:false\n' > engine/client/run/options.txt
+            ZEXORA_BENCH=1 ZEXORA_BENCH_LABEL="$label" setsid gradle --no-daemon -p engine/client runClient > "autotest/$label-console.log" 2>&1 &
+            pid=$!
+            log=engine/client/run/logs/latest.log
+            for i in $(seq 1 120); do
+              if [ -f "$log" ] && grep -q 'Zexora Benchmark: \(label\|cancelled\)' "$log" && grep -q 'avg_fps\|cancelled' "$log"; then break; fi
+              kill -0 "$pid" 2>/dev/null || { echo "game exited early"; break; }
+              sleep 5
+            done
+            import -window root "autotest/$label.png" || true
+            { [ -f "$log" ] && grep 'Zexora Benchmark:' "$log"; } > "autotest/$label.txt" || true
+            cp "$log" "autotest/$label-latest.log" 2>/dev/null || true
+            cat "autotest/$label.txt" || true
+            kill -- -"$pid" 2>/dev/null || true
+            sleep 8
+          }
+
+          run_game vanilla false
+          run_game engine true
+
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import re
+          rows = {}
+          for label in ("vanilla", "engine"):
+              try:
+                  text = open(f"autotest/{label}.txt").read()
+              except OSError:
+                  text = ""
+              m = re.search(r"avg_fps=([\d.]+) low1_fps=([\d.]+) min_fps=([\d.]+) max_fps=([\d.]+) worst_ms=([\d.]+) frames=(\d+) view_distance=(\d+)", text)
+              rows[label] = [float(x) for x in m.groups()] if m else None
+          print("### Zexora Engine benchmark (software rendering, relative only)\n")
+          print("| run | avg FPS | worst 1% FPS | min FPS | max FPS | frames | view distance |")
+          print("|---|---|---|---|---|---|---|")
+          for label, r in rows.items():
+              if r is None:
+                  print(f"| {label} | no result | | | | | |")
+              else:
+                  print(f"| {label} | {r[0]:.1f} | {r[1]:.1f} | {r[2]:.1f} | {r[3]:.1f} | {int(r[5])} | {int(r[6])} |")
+          v, e = rows["vanilla"], rows["engine"]
+          if v and e and v[0] > 0:
+              print(f"\nEngine vs vanilla: average FPS {100.0 * (e[0] / v[0] - 1):+.1f}%, worst 1% {100.0 * (e[1] / v[1] - 1):+.1f}%")
+          else:
+              print("\nNo comparison: at least one run produced no result (see the uploaded logs).")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zexora-benchmark-report
+          path: |
+            autotest/
+          if-no-files-found: warn
