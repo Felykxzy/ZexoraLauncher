@@ -1,5 +1,6 @@
 package dev.zexora.engine;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -28,6 +29,42 @@ public final class AutoTest {
     private static boolean reportedMissing;
 
     private AutoTest() {}
+
+    /**
+     * Once per second asks the game thread to run the button presser (so it does not depend on
+     * a mixin firing) and every 10 s writes what the game is doing, plus the render thread's stack
+     * every 30 s, so a stuck start-up can be diagnosed from the CI log alone.
+     */
+    public static void startWatchdog() {
+        if (!ON) return;
+        Thread thread = new Thread(() -> {
+            int seconds = 0;
+            while (true) {
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                seconds++;
+                MinecraftClient mc = MinecraftClient.getInstance();
+                if (mc == null) continue;
+                mc.execute(() -> { if (mc.currentScreen != null) onScreen(mc.currentScreen); });
+                if (seconds % 10 != 0) continue;
+                Screen screen = mc.currentScreen;
+                LOG.info("Zexora AutoTest: t={}s screen={} overlay={} world={} fps={}", seconds,
+                        screen == null ? "none" : screen.getClass().getSimpleName(),
+                        mc.getOverlay() == null ? "none" : mc.getOverlay().getClass().getSimpleName(),
+                        mc.world != null, mc.getCurrentFps());
+                if (seconds % 30 == 0) {
+                    for (var entry : Thread.getAllStackTraces().entrySet()) {
+                        if (!entry.getKey().getName().equals("Render thread")) continue;
+                        StringBuilder trace = new StringBuilder();
+                        StackTraceElement[] frames = entry.getValue();
+                        for (int i = 0; i < Math.min(14, frames.length); i++) trace.append("\n    ").append(frames[i]);
+                        LOG.info("Zexora AutoTest: render thread at{}", trace);
+                    }
+                }
+            }
+        }, "zexora-autotest-watchdog");
+        thread.setDaemon(true);
+        thread.start();
+    }
 
     /** Called every frame a screen is rendered. */
     public static void onScreen(Screen screen) {
