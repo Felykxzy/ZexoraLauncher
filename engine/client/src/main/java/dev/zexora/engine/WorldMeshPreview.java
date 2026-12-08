@@ -89,6 +89,9 @@ public final class WorldMeshPreview {
   var world=MinecraftClient.getInstance().world;
   if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world){long t=EngineProfiler.start();try{upload(p);}finally{EngineProfiler.end(EngineProfiler.Stage.UPLOAD,t);}}}
   if(owner!=world){clear();return;}
+  // Replacement mode must not draw the debug overlay on top of vanilla.
+  // Keep uploads available while the opaque-pass hook and visual parity are pending.
+  if(ReplacementPolicy.REQUESTED)return;
   long drawStart=EngineProfiler.start();
   var pos=camera.getPos();
   frustum.set(clipMatrix.set(projection).mul(view),false);
