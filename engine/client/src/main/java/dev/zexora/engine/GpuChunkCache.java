@@ -8,6 +8,7 @@ public final class GpuChunkCache implements AutoCloseable {
  private final long budget;
  private long used;
  public GpuChunkCache(long budget){if(budget<=0)throw new IllegalArgumentException();this.budget=budget;}
+ public boolean contains(Key key){return entries.containsKey(key);}
  public VertexBuffer get(Key key){var e=entries.get(key);return e==null?null:e.buffer();}
  public boolean put(Key key,VertexBuffer buffer,long bytes){
   if(bytes<=0||bytes>budget){buffer.close();return false;}
