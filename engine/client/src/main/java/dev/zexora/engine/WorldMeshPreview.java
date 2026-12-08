@@ -17,6 +17,9 @@ public final class WorldMeshPreview {
  private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){}
  private static final ArrayDeque<Pending> pending=new ArrayDeque<>();
  private static boolean reportedDraw;
+ private static volatile long resourceEpoch;
+ public static long resourceEpoch(){return resourceEpoch;}
+ public static void resourcesChanged(){resourceEpoch++;clear();}
  public static int testVertexCount(GpuChunkCache.Key key){return cache.contains(key)?testCounts.getOrDefault(key,-1):0;}
  private static final Map<GpuChunkCache.Key,Integer> testCounts=new HashMap<>();
  private static final Matrix4f clipMatrix=new Matrix4f();

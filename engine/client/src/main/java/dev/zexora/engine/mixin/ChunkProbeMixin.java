@@ -20,11 +20,12 @@ public abstract class ChunkProbeMixin {
  @Unique private final Map<GpuChunkCache.Key,Long> zexora$versions=new HashMap<>();
  @Unique private long zexora$serial;
  @Unique private int zexora$scan;
+ @Unique private long zexora$resourceEpoch=-1;
  @Unique private static final boolean zexora$alpha3="1".equals(System.getenv("ZEXORA_ALPHA3"));
  @Inject(method="tick",at=@At("TAIL"))
  private void zexora$capture(CallbackInfo ci){
   var client=(MinecraftClient)(Object)this;
-  if(client.world!=zexora$world){zexora$world=client.world;zexora$scheduled.clear();zexora$snapshots.clear();zexora$versions.clear();WorldMeshPreview.clear();}
+  if(client.world!=zexora$world||zexora$resourceEpoch!=WorldMeshPreview.resourceEpoch()){zexora$resourceEpoch=WorldMeshPreview.resourceEpoch();zexora$world=client.world;zexora$scheduled.clear();zexora$snapshots.clear();zexora$versions.clear();WorldMeshPreview.clear();}
   if(client.world==null || client.player==null || EngineRuntime.status()!=EngineRuntime.Status.PROBE_OK)return;
   if(zexora$alpha3)SectionInvalidation.bind(client.world,this::zexora$invalidate);
   Alpha3WorldTest.tick(client);
