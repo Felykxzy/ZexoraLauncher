@@ -31,14 +31,16 @@ public abstract class ChunkProbeMixin {
    var key=new GpuChunkCache.Key(bx,by,bz);
    if(zexora$scheduled.contains(key)||!client.world.getChunkManager().isChunkLoaded(bx>>4,bz>>4))continue;
    zexora$scheduled.add(key);
+   long snapshotStart=EngineProfiler.start();
    short[] blocks=new short[4096];var palette=new BlockPalette();
    for(int z=0;z<16;z++)for(int y=0;y<16;y++)for(int x=0;x<16;x++){
     var p=new BlockPos(bx+x,by+y,bz+z);
     blocks[x+16*(y+16*z)]=palette.encode(client.world.getBlockState(p),client.world,p);
    }
+   EngineProfiler.end(EngineProfiler.Stage.SNAPSHOT,snapshotStart);
    var world=client.world;var textures=List.copyOf(palette.textures());
    zexora$inFlight++;
-   CompletableFuture.supplyAsync(()->NativeBridge.buildMesh(blocks),zexora$workers).whenComplete((mesh,error)->client.execute(()->{
+   CompletableFuture.supplyAsync(()->{long t=EngineProfiler.start();try{return NativeBridge.buildMesh(blocks);}finally{EngineProfiler.end(EngineProfiler.Stage.MESH,t);}},zexora$workers).whenComplete((mesh,error)->client.execute(()->{
     zexora$inFlight--;
     if(client.world!=world||!zexora$scheduled.contains(key))return;
     if(error!=null){org.slf4j.LoggerFactory.getLogger("ZexoraEngine").warn("Native mesh export failed",error);return;}
