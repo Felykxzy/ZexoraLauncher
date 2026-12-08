@@ -15,6 +15,7 @@ public final class Alpha3Test {
  public static void run(){
   if(!"1".equals(System.getenv("ZEXORA_ALPHA3"))||!"1".equals(System.getenv("ZEXORA_AUTOTEST")))return;
   ReplacementPolicyTest.run();
+  SectionInvalidation.test();
   short[] a=new short[4096],b=new short[4096],ha=new short[1536],hb=new short[1536];
   for(int d=0;d<3;d++){
    java.util.Arrays.fill(a,(short)0);java.util.Arrays.fill(b,(short)0);
