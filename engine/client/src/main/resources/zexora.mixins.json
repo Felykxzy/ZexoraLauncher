@@ -6,7 +6,8 @@
     "OptionsMixin",
     "ChunkProbeMixin",
     "PreviewHudMixin",
-    "WorldPreviewMixin"
+    "WorldPreviewMixin",
+    "AutoTestMixin"
   ],
   "injectors": {
     "defaultRequire": 0

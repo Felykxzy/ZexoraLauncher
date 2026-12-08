@@ -66,27 +66,17 @@ jobs:
             if ! kill -0 "$game_pid" 2>/dev/null; then echo 'Client exited prematurely'; for crash in engine/client/run/crash-reports/*.txt; do if [ -f "$crash" ]; then head -n 100 "$crash"; fi; done; head -n 160 autotest/client-console.log; tail -n 80 autotest/client-console.log; if [ -f "$log" ]; then tail -n 150 "$log"; fi; exit 1; fi
             if [ -f "$log" ] && grep -q 'Native mesh probe: FALLBACK' "$log"; then echo 'JNI or wgpu probe failed'; exit 1; fi
             if [ -f "$log" ] && grep -q 'Native mesh probe: PROBE_OK' "$log" && grep -q 'Created:.*textures/atlas/blocks.png' "$log"; then
-              sleep 15
+              sleep 5
               import -window root autotest/minecraft.png
-              window=$(xdotool search --onlyvisible --name 'Minecraft' | tail -1)
-              xdotool windowactivate --sync "$window"
-              xdotool windowsize "$window" 1000 600
-              sleep 3
-              # Title screen: singleplayer button is centered, height/4 + 48.
-              xdotool mousemove --window "$window" 500 220 click 1
-              sleep 12
-              import -window root autotest/world-menu.png
-              # Fresh run directory opens the create-world screen directly.
-              xdotool mousemove --window "$window" 250 558 click 1
-              sleep 8
-              import -window root autotest/create-world.png
-              for attempt in $(seq 1 60); do
+              # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
+              for attempt in $(seq 1 90); do
                 if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: chunk draw OK' "$log"; then
                   import -window root autotest/world.png
                   if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
                   exit 0
                 fi
                 kill -0 "$game_pid" || exit 1
+                if [ $((attempt % 6)) -eq 0 ]; then import -window root "autotest/progress-$attempt.png" || true; fi
                 sleep 5
               done
               import -window root autotest/world-timeout.png || true
