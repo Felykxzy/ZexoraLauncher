@@ -26,11 +26,12 @@ public final class Alpha3WorldTest {
     for(int dz=0;dz<16;dz++)for(int dy=0;dy<16;dy++)for(int dx=0;dx<32;dx++)world.setBlockState(new BlockPos(x+dx,y+dy,z+dz),Blocks.AIR.getDefaultState(),3);
     world.setBlockState(left,Blocks.STONE.getDefaultState(),3);
     var player=server.getPlayerManager().getPlayer(playerId);
-    player.setNoGravity(true);player.requestTeleport(x+8.5,y+8,z+8.5);
+    player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);player.requestTeleport(x+8.5,y+8,z+8.5);
    });
-   phase=1;return;
+   phase=1;LoggerFactory.getLogger("ZexoraEngine").info("Zexora Alpha3: fixture scheduled A={} B={}",a,b);return;
   }
   int va=WorldMeshPreview.testVertexCount(a),vb=WorldMeshPreview.testVertexCount(b);
+  if(ticks%100==0)LoggerFactory.getLogger("ZexoraEngine").info("Zexora Alpha3: phase={} A={} B={} player={} left={} right={}",phase,va,vb,mc.player.getBlockPos(),mc.world.getBlockState(left),mc.world.getBlockState(right));
   if(phase==1&&va==36&&vb==0&&mc.world.getBlockState(left).isOf(Blocks.STONE)){
    edit(mc,true);phase=2;
   }else if(phase==2&&va==30&&vb==30&&mc.world.getBlockState(right).isOf(Blocks.STONE)){
