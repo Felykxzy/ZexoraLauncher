@@ -17,6 +17,8 @@ public final class WorldMeshPreview {
  private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){}
  private static final ArrayDeque<Pending> pending=new ArrayDeque<>();
  private static boolean reportedDraw;
+ private static final int[] POSITIVE_ORDER={0,1,2,0,2,3};
+ private static final int[] NEGATIVE_ORDER={0,2,1,0,3,2};
  private static final Matrix4f clipMatrix=new Matrix4f();
  private static final Matrix4f modelMatrix=new Matrix4f();
  private static final FrustumIntersection frustum=new FrustumIntersection();
@@ -45,27 +47,29 @@ public final class WorldMeshPreview {
   var atlas=MinecraftClient.getInstance().getSpriteAtlas(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
   var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_TEXTURE_COLOR);
   long count=0;
+  float[] a=new float[3],du=new float[3],dv=new float[3];
+  var sample=new BlockPos.Mutable();
   for(int i=0;i<nv;i+=4){
    int o=8+28*i;
-   float[] a=new float[3],du=new float[3],dv=new float[3];
    for(int k=0;k<3;k++){a[k]=data.getFloat(o+4*k);du[k]=data.getFloat(o+28+4*k)-a[k];dv[k]=data.getFloat(o+84+4*k)-a[k];}
    int w=Math.round((float)Math.sqrt(du[0]*du[0]+du[1]*du[1]+du[2]*du[2]));
    int h=Math.round((float)Math.sqrt(dv[0]*dv[0]+dv[1]*dv[1]+dv[2]*dv[2]));
    if(w<1||h<1||w>16||h>16)continue;
    float nx=data.getFloat(o+12),ny=data.getFloat(o+16),nz=data.getFloat(o+20);
    var sprite=atlas.apply(p.textures().get(data.getInt(o+24)-1));
-   int[] order=nx+ny+nz>0?new int[]{0,1,2,0,2,3}:new int[]{0,2,1,0,3,2};
+   int[] order=nx+ny+nz>0?POSITIVE_ORDER:NEGATIVE_ORDER;
+   float shade=ny>0?1f:ny<0?.5f:Math.abs(nx)>.5f?.6f:.8f;
+   float minU=sprite.getMinU(),maxU=sprite.getMaxU(),minV=sprite.getMinV(),maxV=sprite.getMaxV();
    for(int v=0;v<h;v++)for(int u=0;u<w;u++){
     for(int corner:order){
      int cu=(corner==1||corner==2)?1:0,cv=corner>=2?1:0;
      float px=a[0]+du[0]*(u+cu)/w+dv[0]*(v+cv)/h;
      float py=a[1]+du[1]*(u+cu)/w+dv[1]*(v+cv)/h;
      float pz=a[2]+du[2]*(u+cu)/w+dv[2]*(v+cv)/h;
-     var sample=BlockPos.ofFloored(p.x()+px+nx*.5,p.y()+py+ny*.5,p.z()+pz+nz*.5);
+     sample.set(p.x()+px+nx*.5,p.y()+py+ny*.5,p.z()+pz+nz*.5);
      float ambient=.2f+.8f*Math.max(p.world().getLightLevel(LightType.SKY,sample),p.world().getLightLevel(LightType.BLOCK,sample))/15f;
-     float shade=ny>0?1f:ny<0?.5f:Math.abs(nx)>.5f?.6f:.8f;
      int light=Math.max(0,Math.min(255,Math.round(255*ambient*shade)));
-     builder.vertex(px,py,pz).texture(cu==0?sprite.getMinU():sprite.getMaxU(),cv==0?sprite.getMinV():sprite.getMaxV()).color(light,light,light,255);
+     builder.vertex(px,py,pz).texture(cu==0?minU:maxU,cv==0?minV:maxV).color(light,light,light,255);
      count++;
     }
    }
