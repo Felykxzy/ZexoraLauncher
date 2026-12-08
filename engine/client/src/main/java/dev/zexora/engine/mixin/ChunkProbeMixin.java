@@ -93,13 +93,21 @@ public abstract class ChunkProbeMixin {
  }
  @Unique private static short[] zexora$snapshot(ClientWorld world,GpuChunkCache.Key k){
   if(!world.getChunkManager().isChunkLoaded(k.x()>>4,k.z()>>4))return null;
-  short[] result=new short[5632];
+  short[] result=new short[5632+5832];
   var pos=new BlockPos.Mutable();
   for(int z=0;z<16;z++)for(int y=0;y<16;y++)for(int x=0;x<16;x++){
    pos.set(k.x()+x,k.y()+y,k.z()+z);
    result[x+16*(y+16*z)]=(short)net.minecraft.block.Block.getRawIdFromState(world.getBlockState(pos));
   }
   System.arraycopy(zexora$halo(world,k),0,result,4096,1536);
+  int index=5632;
+  for(int z=-1;z<=16;z++)for(int y=-1;y<=16;y++)for(int x=-1;x<=16;x++){
+   pos.set(k.x()+x,k.y()+y,k.z()+z);
+   if(!world.getChunkManager().isChunkLoaded(pos.getX()>>4,pos.getZ()>>4)){result[index++]=-1;continue;}
+   int sky=world.getLightLevel(net.minecraft.world.LightType.SKY,pos);
+   int block=world.getLightLevel(net.minecraft.world.LightType.BLOCK,pos);
+   result[index++]=(short)(sky|(block<<4)|(world.getBlockState(pos).isOpaqueFullCube()?256:0));
+  }
   return result;
  }
 }

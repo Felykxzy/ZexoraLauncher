@@ -90,6 +90,7 @@ jobs:
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: JNI boundary mutation checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: replacement policy checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: invalidation boundary checks OK' "$log" || exit 1; fi
+                  if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: vertex lighting checks OK' "$log" || exit 1; fi
                   exit 0
                 fi
                 kill -0 "$game_pid" || exit 1
