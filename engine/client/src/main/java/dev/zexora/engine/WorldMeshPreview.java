@@ -18,6 +18,7 @@ public final class WorldMeshPreview {
  private static final ArrayDeque<Pending> pending=new ArrayDeque<>();
  private static boolean reportedDraw;
  private static final Matrix4f clipMatrix=new Matrix4f();
+ private static final Matrix4f modelMatrix=new Matrix4f();
  private static final FrustumIntersection frustum=new FrustumIntersection();
  private static ClientWorld owner;
  private static final Set<GpuChunkCache.Key> active=new LinkedHashSet<>();
@@ -88,7 +89,7 @@ public final class WorldMeshPreview {
   float x=(float)(key.x()-pos.x),y=(float)(key.y()+24-pos.y),z=(float)(key.z()-pos.z);
   if(!frustum.testAab(x-.01f,y-.01f,z-.01f,x+16.01f,y+16.01f,z+16.01f))continue;
   var buffer=cache.get(key);if(buffer==null)continue;
-  var model=new Matrix4f(view).translate(x,y,z);
+  var model=modelMatrix.set(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
   try{
    RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
