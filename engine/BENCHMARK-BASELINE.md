@@ -1,0 +1,18 @@
+# Alpha 2 benchmark baseline
+
+2026-12-08 — [Benchmark #10](https://github.com/Felykxzy/ZexoraLauncher/actions/runs/48078419329), commit `07591ec43cf1abf79b6cc2624cbef5bae5cfa39c`.
+
+Five alternating pairs, checksum-verified reference save, seed 20261208, 30 s warmup, 20 s measurement, view distance 12. Linux CI software rendering; vanilla renderer remains active in both modes.
+
+| Pair | Vanilla FPS | Engine FPS | Vanilla 1% low | Engine 1% low |
+|---|---:|---:|---:|---:|
+| 1 | 14.0 | 12.9 | 8.5 | 7.0 |
+| 2 | 13.8 | 13.4 | 7.8 | 8.1 |
+| 3 | 13.8 | 13.0 | 9.4 | 7.5 |
+| 4 | 14.0 | 13.1 | 8.5 | 7.6 |
+| 5 | 13.4 | 13.3 | 8.2 | 7.5 |
+| Median | 13.8 | 13.1 | 8.5 | 7.5 |
+
+Median paired relative delta: average FPS **-5.8%** (range -7.9% to -0.7%); 1% low **-10.6%** (range -20.2% to +3.8%).
+
+Acceptance: all ten measurements must validate; both median paired deltas must be no worse than baseline. Repeat promising results before claiming a gain. Software rendering does not establish real GPU performance.
