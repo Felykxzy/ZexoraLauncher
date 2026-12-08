@@ -15,6 +15,7 @@ import java.util.*;
 public final class WorldMeshPreview {
  private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){}
  private static Pending pending;
+ private static boolean reportedDraw;
  private static ClientWorld owner;
  private static GpuChunkCache.Key active;
  private static final GpuChunkCache cache=new GpuChunkCache(256L*1024*1024);
@@ -22,7 +23,7 @@ public final class WorldMeshPreview {
  public static void submit(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){
   pending=new Pending(world,x,y,z,bytes,List.copyOf(textures));
  }
- public static void clear(){pending=null;cache.close();owner=null;active=null;}
+ public static void clear(){pending=null;cache.close();owner=null;active=null;reportedDraw=false;}
  private static void upload(Pending p){
   if(owner!=p.world()){cache.close();owner=p.world();}
   var key=new GpuChunkCache.Key(p.x(),p.y(),p.z());
@@ -80,6 +81,12 @@ public final class WorldMeshPreview {
    RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
    RenderSystem.setShaderTexture(0,SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());
+   if(!reportedDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+    int error=org.lwjgl.opengl.GL11.glGetError();
+    if(error!=0)throw new IllegalStateException("OpenGL error after chunk draw: "+error);
+    reportedDraw=true;
+    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: chunk draw OK");
+   }
   }finally{VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);}
  }
 }
