@@ -74,12 +74,13 @@ public final class WorldMeshPreview {
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
   try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
   if(cache.put(key,buffer,count*28))active.add(key);
+  // Evictions happen only on upload; do not touch every LRU entry each frame.
+  active.removeIf(k->!cache.contains(k));
  }
  public static void draw(Camera camera,Matrix4f view,Matrix4f projection){
   var world=MinecraftClient.getInstance().world;
   if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world)upload(p);}
   if(owner!=world){clear();return;}
-  active.removeIf(k->cache.get(k)==null);
   var pos=camera.getPos();
   frustum.set(clipMatrix.set(projection).mul(view),false);
   for(var key:active){
