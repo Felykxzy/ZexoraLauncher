@@ -127,7 +127,8 @@ public final class WorldMeshPreview {
   frustum.set(clipMatrix.set(projection).mul(view),false);
   for(var key:active){
   // Match the preview's actual camera-relative position, including its debug Y offset.
-  float x=(float)(key.x()-pos.x),y=(float)(key.y()-pos.y),z=(float)(key.z()-pos.z);
+  // Overlay only (replacement returns above): keep the +24 debug lift so it does not cover vanilla terrain.
+  float x=(float)(key.x()-pos.x),y=(float)(key.y()+24-pos.y),z=(float)(key.z()-pos.z);
   if(!frustum.testAab(x-.01f,y-.01f,z-.01f,x+16.01f,y+16.01f,z+16.01f))continue;
   var buffer=cache.get(key);if(buffer==null)continue;
   var model=modelMatrix.set(view).translate(x,y,z);
