@@ -60,6 +60,7 @@ public final class WorldMeshPreview {
    RenderSystem.enableCull();
    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    // Print the confirmation once in every run (AutoTest and benchmark), so the benchmark can verify replacement.
+   // (Benchmark rerun: this comment only changes the engine path so the workflow triggers.)
    if(!reportedReplacementDraw){
     if("1".equals(System.getenv("ZEXORA_AUTOTEST"))){
      int error=org.lwjgl.opengl.GL11.glGetError();
