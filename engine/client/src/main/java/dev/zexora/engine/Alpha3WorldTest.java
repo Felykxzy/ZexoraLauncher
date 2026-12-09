@@ -4,7 +4,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.util.math.BlockPos;
 import org.slf4j.LoggerFactory;
 public final class Alpha3WorldTest {
- private static final boolean ON="1".equals(System.getenv("ZEXORA_ALPHA3"))&&"1".equals(System.getenv("ZEXORA_AUTOTEST"));
+ private static final boolean ON=!"1".equals(System.getenv("ZEXORA_BENCH"))&&"1".equals(System.getenv("ZEXORA_ALPHA3"))&&"1".equals(System.getenv("ZEXORA_AUTOTEST"));
  private static int phase,ticks;
  private static GpuChunkCache.Key a,b;
  private static BlockPos left,right;

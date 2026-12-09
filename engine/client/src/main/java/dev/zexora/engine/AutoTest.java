@@ -60,6 +60,17 @@ public final class AutoTest {
                         LOG.info("Zexora Benchmark: starting label={}", BENCH_LABEL);
                         mc.execute(() -> {
                             if (PREPARE) {
+                                var server = mc.getServer();
+                                var dimension = mc.world.getRegistryKey();
+                                server.submit(() -> {
+                                    var world = server.getWorld(dimension);
+                                    // Identical supported opaque terrain in both modes, directly below the fixed camera.
+                                    for (int z = -16; z < 16; z++)
+                                        for (int x = -32; x < 0; x++)
+                                            for (int y = 112; y < 144; y++)
+                                                world.setBlockState(new net.minecraft.util.math.BlockPos(x,y,z),
+                                                    (y == 128 ? net.minecraft.block.Blocks.STONE : net.minecraft.block.Blocks.AIR).getDefaultState(), 3);
+                                }).join();
                                 LOG.info("Zexora Benchmark: saving reference world");
                                 mc.scheduleStop();
                             } else Benchmark.start(mc, BENCH_LABEL);
