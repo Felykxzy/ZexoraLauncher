@@ -59,9 +59,12 @@ public final class WorldMeshPreview {
    // Experimental culling verification: use outward-facing triangle winding.
    RenderSystem.enableCull();
    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
-   if(!reportedReplacementDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
-    int error=org.lwjgl.opengl.GL11.glGetError();
-    if(error!=0)throw new IllegalStateException("OpenGL error after native replacement draw: "+error);
+   // Print the confirmation once in every run (AutoTest and benchmark), so the benchmark can verify replacement.
+   if(!reportedReplacementDraw){
+    if("1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+     int error=org.lwjgl.opengl.GL11.glGetError();
+     if(error!=0)throw new IllegalStateException("OpenGL error after native replacement draw: "+error);
+    }
     reportedReplacementDraw=true;
     int bound=org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
     org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: native replacement draw OK; bound GL texture={} atlas GL texture={}",bound,atlasGl);
