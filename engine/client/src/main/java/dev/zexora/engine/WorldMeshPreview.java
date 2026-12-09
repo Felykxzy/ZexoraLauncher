@@ -102,7 +102,7 @@ public final class WorldMeshPreview {
    if(w<1||h<1||w>16||h>16)continue;
    float nx=data.getFloat(o+12),ny=data.getFloat(o+16),nz=data.getFloat(o+20);
    var sprite=atlas.apply(p.textures().get(data.getInt(o+24)-1));
-   int[] order=nx+ny+nz>0?new int[]{0,1,2,0,2,3}:new int[]{0,2,1,0,3,2};
+   int[] order=FaceWinding.order(du,dv,nx,ny,nz);
    for(int v=0;v<h;v++)for(int u=0;u<w;u++){
     for(int corner:order){
      int cu=(corner==1||corner==2)?1:0,cv=corner>=2?1:0;
