@@ -26,12 +26,14 @@ jobs:
       - name: Collect WorldRenderer and RenderLayer sources
         run: |
           mkdir -p decompiled
-          find engine/client -path '*/minecraft-*sources*.jar' -print -quit > decompiled/jar-path.txt || true
-          for name in net/minecraft/client/render/WorldRenderer.java net/minecraft/client/render/RenderLayer.java net/minecraft/client/gl/VertexBuffer.java; do
-            jar=$(find engine/client -name '*sources*.jar' | head -1)
-            if [ -n "$jar" ]; then unzip -p "$jar" "$name" > "decompiled/$(basename $name)" 2>/dev/null || echo "missing $name" >> decompiled/missing.txt; fi
+          jar=$(find "$HOME/.gradle" engine/client -name '*sources*.jar' 2>/dev/null | grep -i minecraft | head -1)
+          echo "sources jar: $jar"
+          for name in net/minecraft/client/render/WorldRenderer.java net/minecraft/client/render/RenderLayer.java; do
+            unzip -p "$jar" "$name" > "decompiled/$(basename $name)" || echo "missing $name"
           done
-          ls -la decompiled
+          # Print the drawing code so it can be read straight from the job log.
+          echo "===== WorldRenderer.java ====="
+          cat decompiled/WorldRenderer.java
       - uses: actions/upload-artifact@v4
         with:
           name: zexora-minecraft-renderer-sources
