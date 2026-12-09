@@ -66,7 +66,7 @@ public abstract class ChunkProbeMixin {
     blocks[x+16*(y+16*z)]=material;
    }
    EngineProfiler.end(EngineProfiler.Stage.SNAPSHOT,snapshotStart);
-   if(zexora$alpha3 && !eligible)return;
+   if(zexora$alpha3 && !eligible)continue; // skip this section only; the other neighbours still get their turn
    var world=client.world;var textures=List.copyOf(palette.textures());
    zexora$inFlight++;
    CompletableFuture.supplyAsync(()->{long t=EngineProfiler.start();try{return zexora$alpha3?NativeBridge.buildMeshWithNeighbors(blocks,halo):NativeBridge.buildMesh(blocks);}finally{EngineProfiler.end(EngineProfiler.Stage.MESH,t);}},zexora$workers).whenComplete((mesh,error)->client.execute(()->{
