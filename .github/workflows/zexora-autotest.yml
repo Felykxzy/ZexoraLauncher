@@ -104,10 +104,10 @@ jobs:
                     fi
                   fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
-                  convert autotest/world.png -resize 960x540 autotest/world-small.png
-                  echo "ZEXORA_SHOT_BEGIN experimental=$ZEXORA_EXPERIMENTAL alpha3=$ZEXORA_ALPHA3 replacement=$ZEXORA_NATIVE_REPLACEMENT"
-                  base64 -w0 autotest/world-small.png; echo
-                  echo ZEXORA_SHOT_END
+                  convert autotest/world.png -resize 640x360 -quality 60 autotest/world-small.jpg
+                  echo "ZSHOT_BEGIN $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT"
+                  base64 -w0 autotest/world-small.jpg | fold -w 1000 | while IFS= read -r chunk; do echo "ZSHOT $chunk"; done
+                  echo "ZSHOT_END"
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: JNI boundary mutation checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: replacement policy checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: invalidation boundary checks OK' "$log" || exit 1; fi
