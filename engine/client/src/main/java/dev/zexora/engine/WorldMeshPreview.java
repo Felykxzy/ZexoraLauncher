@@ -51,7 +51,7 @@ public final class WorldMeshPreview {
   long now=System.currentTimeMillis();
   if(now-lastStatsMillis<10000)return;
   lastStatsMillis=now;
-  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),cache.size(),active.size(),ReplacementPolicy.requested(),EngineRuntime.status());
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),EngineRuntime.status());
  }
  private static boolean reportedReplacementDraw;
  /**
