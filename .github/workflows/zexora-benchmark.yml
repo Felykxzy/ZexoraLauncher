@@ -141,7 +141,8 @@ jobs:
                   expected = "PROBE_OK" if mode == "engine" else "DISABLED"
                   if f"Native mesh probe: {expected}" not in full:
                       raise SystemExit(f"Wrong engine status: {label}")
-                  if mode == "engine" and ("Zexora AutoTest: native replacement draw OK" not in full or "Native replacement disabled" in full):
+                  # "Native replacement disabled" is not checked here: Alpha3Test logs it on purpose when it tests the fallback.
+                  if mode == "engine" and "Zexora AutoTest: native replacement draw OK" not in full:
                       raise SystemExit(f"No verified native replacement draw: {label}")
                   rows[mode,n] = r
               v,e = rows["vanilla",n],rows["engine",n]
