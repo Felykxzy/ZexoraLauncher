@@ -56,6 +56,8 @@ public final class WorldMeshPreview {
    int atlasGl=RenderSystem.getShaderTexture(0);
    com.mojang.blaze3d.platform.GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
    com.mojang.blaze3d.platform.GlStateManager._bindTexture(atlasGl);
+   // Vanilla's solid pass culls back faces; our triangle winding is not verified, so draw both sides.
+   RenderSystem.disableCull();
    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    if(!reportedReplacementDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
     int error=org.lwjgl.opengl.GL11.glGetError();
@@ -68,6 +70,7 @@ public final class WorldMeshPreview {
   }catch(RuntimeException|LinkageError e){
    ReplacementPolicy.failed(e);return false;
   }finally{
+   RenderSystem.enableCull();
    VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);
    if(oldShader!=null)oldShader.bind();
   }
