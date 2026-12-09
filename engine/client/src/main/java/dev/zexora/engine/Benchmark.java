@@ -57,6 +57,20 @@ public final class Benchmark {
         startYaw = client.player.getYaw();
         startPitch = client.player.getPitch();
         automated = "1".equals(System.getenv("ZEXORA_BENCH"));
+        if (automated) {
+            // Use the integrated server as authority, then mirror its fixed spectator camera.
+            var server = client.getServer();
+            if (server == null) { running = false; throw new IllegalStateException("Benchmark requires integrated server"); }
+            var uuid = client.player.getUuid();
+            server.submit(() -> {
+                var player = server.getPlayerManager().getPlayer(uuid);
+                if (player == null) throw new IllegalStateException("Benchmark player missing");
+                player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
+                player.requestTeleport(-9.5, 136.0, 5.5);
+            }).join();
+            client.player.setPosition(-9.5, 136.0, 5.5);
+            client.player.setVelocity(0, 0, 0);
+        }
         originX=client.player.getX(); originY=client.player.getY(); originZ=client.player.getZ();
         if (automated) {
             client.player.setYaw(0f);
