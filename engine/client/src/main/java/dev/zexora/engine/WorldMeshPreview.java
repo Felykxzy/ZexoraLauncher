@@ -52,15 +52,13 @@ public final class WorldMeshPreview {
   try{
    RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
    RenderSystem.setShaderTexture(0,SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
-   // Bind the block atlas explicitly so the native draw never samples whatever texture was bound before.
-   MinecraftClient.getInstance().getTextureManager().bindTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    if(!reportedReplacementDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
     int error=org.lwjgl.opengl.GL11.glGetError();
     if(error!=0)throw new IllegalStateException("OpenGL error after native replacement draw: "+error);
     reportedReplacementDraw=true;
     int bound=org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
-    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: native replacement draw OK; bound texture={} atlas texture={}",bound,MinecraftClient.getInstance().getSpriteAtlas(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE).getGlId());
+    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: native replacement draw OK; bound GL texture={}",bound);
    }
    return true;
   }catch(RuntimeException|LinkageError e){
