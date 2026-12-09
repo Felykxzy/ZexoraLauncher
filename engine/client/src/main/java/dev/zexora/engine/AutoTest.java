@@ -112,7 +112,7 @@ public final class AutoTest {
             return;
         }
 
-        if (BENCH && screen instanceof CreateWorldScreen create) {
+        if (screen instanceof CreateWorldScreen create) {
             create.getWorldCreator().setSeed("20261208");
         }
         String key;
