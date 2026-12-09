@@ -4,7 +4,7 @@ name: Zexora Engine Benchmark
 # The numbers come from software rendering (no real GPU), so only the DIFFERENCE between the two runs means anything.
 on:
   push:
-    branches: [experimental/zexora-engine]
+    branches: [experimental/zexora-engine, experimental/zexora-renderer-alpha3]
     paths: ['engine/**', '.github/workflows/zexora-benchmark.yml']
   workflow_dispatch:
 permissions:
@@ -73,6 +73,8 @@ jobs:
 
           run_game() {
             label="$1"; experimental="$2"
+            replacement=0
+            if [ "$experimental" = true ]; then replacement=1; fi
             echo "=== $label (experimental=$experimental) ==="
             rm -rf engine/client/run/saves engine/client/run/logs
             mkdir -p engine/client/run/saves
@@ -81,7 +83,7 @@ jobs:
             printf 'preset=BALANCED\nexperimental=%s\n' "$experimental" > engine/client/run/config/zexora-engine.properties
             # No vsync / FPS cap, never pause when the window loses focus, skip first-launch screens.
             printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\nenableVsync:false\nmaxFps:260\npauseOnLostFocus:false\n' > engine/client/run/options.txt
-            ZEXORA_BENCH=1 ZEXORA_BENCH_LABEL="$label" setsid gradle --no-daemon -p engine/client runClient --args="--quickPlaySingleplayer \"$world_name\"" > "autotest/$label-console.log" 2>&1 &
+            ZEXORA_ALPHA3="$replacement" ZEXORA_NATIVE_REPLACEMENT="$replacement" ZEXORA_BENCH=1 ZEXORA_BENCH_LABEL="$label" setsid gradle --no-daemon -p engine/client runClient --args="--quickPlaySingleplayer \"$world_name\"" > "autotest/$label-console.log" 2>&1 &
             pid=$!
             log=engine/client/run/logs/latest.log
             for i in $(seq 1 120); do
@@ -139,8 +141,8 @@ jobs:
                   expected = "PROBE_OK" if mode == "engine" else "DISABLED"
                   if f"Native mesh probe: {expected}" not in full:
                       raise SystemExit(f"Wrong engine status: {label}")
-                  if mode == "engine" and "Zexora AutoTest: chunk draw OK" not in full:
-                      raise SystemExit(f"No native draw: {label}")
+                  if mode == "engine" and ("Zexora AutoTest: native replacement draw OK" not in full or "Native replacement disabled" in full):
+                      raise SystemExit(f"No verified native replacement draw: {label}")
                   rows[mode,n] = r
               v,e = rows["vanilla",n],rows["engine",n]
               print(f"| {n} | {v[0]:.1f} | {e[0]:.1f} | {v[1]:.1f} | {e[1]:.1f} | {100*(e[0]/v[0]-1):+.1f}% | {100*(e[1]/v[1]-1):+.1f}% |")
