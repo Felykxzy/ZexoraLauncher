@@ -36,6 +36,12 @@ public final class WorldMeshPreview {
   pending.removeIf(p->p.x()==key.x()&&p.y()==key.y()&&p.z()==key.z());
   active.remove(key);cache.remove(key);testCounts.remove(key);
  }
+ private static final Set<GpuChunkCache.Key> claimedThisFrame=new HashSet<>();
+ /** True when vanilla must skip this section because the native mesh is uploaded and valid. */
+ public static boolean claim(GpuChunkCache.Key key){
+  if(!ReplacementPolicy.permits(new ReplacementPolicy.Proof(true,active.contains(key)&&cache.contains(key),true,true,true,true)))return false;
+  claimedThisFrame.add(key);return true;
+ }
  public static void clear(){pending.clear();testCounts.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
   active.removeIf(k->{if(Math.abs(k.x()-x)>32||Math.abs(k.y()-y)>16||Math.abs(k.z()-z)>32){cache.remove(k);return true;}return false;});
@@ -96,8 +102,10 @@ public final class WorldMeshPreview {
   var pos=camera.getPos();
   frustum.set(clipMatrix.set(projection).mul(view),false);
   for(var key:active){
+  // Replacement mode draws exactly the sections vanilla selected this frame (see WorldPreviewMixin).
+  if(ReplacementPolicy.REQUESTED && !claimedThisFrame.contains(key))continue;
   // Match the preview's actual camera-relative position, including its debug Y offset.
-  float x=(float)(key.x()-pos.x),y=(float)(key.y()+24-pos.y),z=(float)(key.z()-pos.z);
+  float x=(float)(key.x()-pos.x),y=(float)(key.y()-pos.y),z=(float)(key.z()-pos.z);
   if(!frustum.testAab(x-.01f,y-.01f,z-.01f,x+16.01f,y+16.01f,z+16.01f))continue;
   var buffer=cache.get(key);if(buffer==null)continue;
   var model=modelMatrix.set(view).translate(x,y,z);
@@ -114,6 +122,7 @@ public final class WorldMeshPreview {
    }
   }finally{VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);}
   }
+  claimedThisFrame.clear();
   EngineProfiler.end(EngineProfiler.Stage.DRAW,drawStart);
   EngineProfiler.report(cache.used(),pending.size());
  }
