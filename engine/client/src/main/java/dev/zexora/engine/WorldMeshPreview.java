@@ -110,9 +110,7 @@ public final class WorldMeshPreview {
      float py=a[1]+du[1]*(u+cu)/w+dv[1]*(v+cv)/h;
      float pz=a[2]+du[2]*(u+cu)/w+dv[2]*(v+cv)/h;
      int light=VertexLighting.sample(p.world(),p.x()+px,p.y()+py,p.z()+pz,nx,ny,nz,du,dv,w,h,cu,cv);
-     // Debug experiment (CI only, replacement row): pure red vertices to see whether vertex colour reaches the screen.
-     if("1".equals(System.getenv("ZEXORA_DEBUG_RED")))light=-1;
-     builder.vertex(px,py,pz).texture(cu==0?sprite.getMinU():sprite.getMaxU(),cv==0?sprite.getMinV():sprite.getMaxV()).color(light==-1?255:light,light==-1?0:light,light==-1?0:light,255);
+     builder.vertex(px,py,pz).texture(cu==0?sprite.getMinU():sprite.getMaxU(),cv==0?sprite.getMinV():sprite.getMaxV()).color(light,light,light,255);
      count++;
     }
    }
