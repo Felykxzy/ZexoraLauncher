@@ -26,6 +26,7 @@ jobs:
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
       ZEXORA_AUTOTEST: '1'
+      ZEXORA_NATIVE_REPLACE: '1'
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
       WGPU_BACKEND: vulkan
