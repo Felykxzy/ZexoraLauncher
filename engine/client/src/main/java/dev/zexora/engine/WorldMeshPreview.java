@@ -38,7 +38,20 @@ public final class WorldMeshPreview {
  }
  /** True when vanilla must skip this section because the native mesh is uploaded and valid; drawClaimed then draws it in place. */
  public static boolean claim(GpuChunkCache.Key key){
-  return ReplacementPolicy.permits(new ReplacementPolicy.Proof(true,active.contains(key)&&cache.contains(key),true,true,true,true));
+  boolean ready=active.contains(key)&&cache.contains(key);
+  boolean claimed=ReplacementPolicy.permits(new ReplacementPolicy.Proof(true,ready,true,true,true,true));
+  if(claimed)CLAIMS.incrementAndGet(); else if(!ready)NOT_READY.incrementAndGet();
+  return claimed;
+ }
+ /** Counters printed as "Zexora Benchmark: stats" lines during benchmark and AutoTest runs. */
+ public static final java.util.concurrent.atomic.AtomicLong CLAIMS=new java.util.concurrent.atomic.AtomicLong(),NOT_READY=new java.util.concurrent.atomic.AtomicLong(),NATIVE_DRAWS=new java.util.concurrent.atomic.AtomicLong(),VANILLA_SOLID=new java.util.concurrent.atomic.AtomicLong();
+ private static long lastStatsMillis;
+ public static void statsTick(){
+  if(!"1".equals(System.getenv("ZEXORA_BENCH")) && !"1".equals(System.getenv("ZEXORA_AUTOTEST")))return;
+  long now=System.currentTimeMillis();
+  if(now-lastStatsMillis<10000)return;
+  lastStatsMillis=now;
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),cache.size(),active.size(),ReplacementPolicy.requested(),EngineRuntime.status());
  }
  private static boolean reportedReplacementDraw;
  /**
@@ -59,6 +72,7 @@ public final class WorldMeshPreview {
    // Experimental culling verification: use outward-facing triangle winding.
    RenderSystem.enableCull();
    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+   NATIVE_DRAWS.incrementAndGet();
    // Print the confirmation once in every run (AutoTest and benchmark), so the benchmark can verify replacement.
    // (Benchmark rerun: this comment only changes the engine path so the workflow triggers.)
    if(!reportedReplacementDraw){

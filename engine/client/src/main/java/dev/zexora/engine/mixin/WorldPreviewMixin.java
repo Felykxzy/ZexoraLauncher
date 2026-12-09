@@ -24,6 +24,7 @@ public abstract class WorldPreviewMixin {
  private Matrix4f zexora$view,zexora$projection;
  private GpuChunkCache.Key zexora$key;
  private boolean zexora$skipCurrent;
+ private boolean zexora$solid;
  @Inject(method="renderLayer",at=@At("HEAD"),require=1)
  private void zexora$layerStart(net.minecraft.client.render.RenderLayer layer,double x,double y,double z,Matrix4f view,Matrix4f projection,CallbackInfo ci){
   zexora$camX=x;zexora$camY=y;zexora$camZ=z;zexora$view=view;zexora$projection=projection;
@@ -31,7 +32,9 @@ public abstract class WorldPreviewMixin {
  @Redirect(method="renderLayer",at=@At(value="INVOKE",target="Lnet/minecraft/client/render/chunk/ChunkBuilder$BuiltChunk;getBuffer(Lnet/minecraft/client/render/RenderLayer;)Lnet/minecraft/client/gl/VertexBuffer;"))
  private VertexBuffer zexora$buffer(ChunkBuilder.BuiltChunk chunk,net.minecraft.client.render.RenderLayer layer){
   zexora$key=new GpuChunkCache.Key(chunk.getOrigin().getX(),chunk.getOrigin().getY(),chunk.getOrigin().getZ());
-  zexora$skipCurrent=layer==net.minecraft.client.render.RenderLayer.getSolid() && WorldMeshPreview.claim(zexora$key);
+  zexora$solid=layer==net.minecraft.client.render.RenderLayer.getSolid();
+  zexora$skipCurrent=zexora$solid && WorldMeshPreview.claim(zexora$key);
+  if(zexora$solid)WorldMeshPreview.statsTick();
   return chunk.getBuffer(layer);
  }
  @Redirect(method="renderLayer",at=@At(value="INVOKE",target="Lnet/minecraft/client/gl/VertexBuffer;draw()V"))
@@ -42,6 +45,7 @@ public abstract class WorldPreviewMixin {
    if(WorldMeshPreview.drawClaimed(key,zexora$view,zexora$projection,(float)(key.x()-zexora$camX),(float)(key.y()-zexora$camY),(float)(key.z()-zexora$camZ)))return;
    buffer.bind(); // our draw rebinds its own buffer, so restore vanilla's before falling back
   }
+  if(zexora$solid)WorldMeshPreview.VANILLA_SOLID.incrementAndGet();
   buffer.draw();
  }
  @Inject(method="render",at=@At("TAIL"))
