@@ -33,6 +33,7 @@ jobs:
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
       ZEXORA_AUTOTEST: '1'
+      ZEXORA_DEBUG_RED: ${{ matrix.replacement }}
       ZEXORA_EXPERIMENTAL: ${{ matrix.experimental }}
       ZEXORA_EXPECT_PROBE: ${{ matrix.experimental == 'true' && 'PROBE_OK' || 'DISABLED' }}
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
