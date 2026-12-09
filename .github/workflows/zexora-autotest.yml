@@ -97,7 +97,7 @@ jobs:
                   import -window root autotest/world.png
                   if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
                   if [ "$ZEXORA_NATIVE_REPLACEMENT" = 1 ] && [ "$ZEXORA_EXPERIMENTAL" = true ]; then
-                    grep 'native replacement draw OK' "$log" | head -3 || true
+                    grep -o 'bound GL texture=[0-9]* atlas GL texture=[0-9]*' "$log" | head -2 || true
                     if ! grep -q 'Zexora AutoTest: native replacement draw OK' "$log"; then
                       echo '--- native replacement did not draw; log context ---'
                       grep -n -A30 'Native replacement disabled' "$log" | head -80 || true

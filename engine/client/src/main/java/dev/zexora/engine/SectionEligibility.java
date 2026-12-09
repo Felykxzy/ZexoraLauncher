@@ -8,10 +8,9 @@ public final class SectionEligibility {
  private SectionEligibility(){}
  public static boolean supports(BlockState state){
   if(state.isAir())return true;
-  if(!state.isOpaqueFullCube() || !state.getFluidState().isEmpty() || state.hasBlockEntity())return false;
-  return state.isOf(Blocks.STONE) || state.isOf(Blocks.COBBLESTONE) ||
-         state.isOf(Blocks.DIRT) || state.isOf(Blocks.DEEPSLATE) ||
-         state.isOf(Blocks.NETHERRACK);
+  // Any opaque full cube without fluid or block entity: grass, logs, planks, ores, and so on.
+  // Sections with anything else (leaves, plants, water, chests) stay fully vanilla.
+  return state.isOpaqueFullCube() && state.getFluidState().isEmpty() && !state.hasBlockEntity();
  }
  public static boolean replacementReady(boolean eligible,boolean bufferReady,boolean neighborsReady,
                                         boolean lightingReady,boolean modelsReady,boolean fresh){
