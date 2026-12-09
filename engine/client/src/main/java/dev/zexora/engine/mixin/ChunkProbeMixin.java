@@ -20,6 +20,10 @@ public abstract class ChunkProbeMixin {
  @Unique private final Map<GpuChunkCache.Key,Long> zexora$versions=new HashMap<>();
  @Unique private long zexora$serial;
  @Unique private int zexora$scan;
+ // Sections rejected as not cube-only are remembered with a retry tick, so they are rechecked later instead of never.
+ @Unique private final Map<GpuChunkCache.Key,Integer> zexora$rejected=new HashMap<>();
+ @Unique private int zexora$tick;
+ @Unique private static final int SCAN_RADIUS=3, REJECT_TICKS=100, NEAR_H=64, NEAR_V=32;
  @Unique private long zexora$resourceEpoch=-1;
  @Unique private static final boolean zexora$alpha3="1".equals(System.getenv("ZEXORA_ALPHA3"));
  @Inject(method="tick",at=@At("TAIL"))
@@ -31,7 +35,9 @@ public abstract class ChunkProbeMixin {
   Alpha3WorldTest.tick(client);
   var pos=client.player.getBlockPos();
   int cx=pos.getX() & ~15, cy=pos.getY() & ~15, cz=pos.getZ() & ~15;
-  zexora$scheduled.removeIf(k->Math.abs(k.x()-cx)>32||Math.abs(k.z()-cz)>32||Math.abs(k.y()-cy)>16);
+  zexora$scheduled.removeIf(k->Math.abs(k.x()-cx)>NEAR_H||Math.abs(k.z()-cz)>NEAR_H||Math.abs(k.y()-cy)>NEAR_V);
+  zexora$rejected.keySet().removeIf(k->Math.abs(k.x()-cx)>NEAR_H||Math.abs(k.z()-cz)>NEAR_H||Math.abs(k.y()-cy)>NEAR_V);
+  WorldMeshPreview.rejectedCount=zexora$rejected.size();
   zexora$snapshots.keySet().retainAll(zexora$scheduled);
   zexora$versions.keySet().retainAll(zexora$scheduled);
   WorldMeshPreview.retainNear(cx,cy,cz);
@@ -46,14 +52,16 @@ public abstract class ChunkProbeMixin {
    }
   }
   if(zexora$inFlight>=2)return;
-  for(int radius=0;radius<=1;radius++)for(int dz=-radius;dz<=radius;dz++)for(int dx=-radius;dx<=radius;dx++)for(int dy=0;dy>=-1;dy--){
+  zexora$tick++;
+  int budget=3; // section reads per tick; each one scans 4096 blocks on the main thread
+  // Nearest rings first; dy runs from one section above the player to two below.
+  for(int radius=0;radius<=SCAN_RADIUS;radius++)for(int dz=-radius;dz<=radius;dz++)for(int dx=-radius;dx<=radius;dx++)for(int dy=1;dy>=-2;dy--){
+   if(Math.max(Math.abs(dx),Math.abs(dz))!=radius)continue;
    int bx=cx+dx*16,by=cy+dy*16,bz=cz+dz*16;
    var key=new GpuChunkCache.Key(bx,by,bz);
-   if(zexora$scheduled.contains(key)||!client.world.getChunkManager().isChunkLoaded(bx>>4,bz>>4))continue;
-   zexora$scheduled.add(key);
-   long version=++zexora$serial;zexora$versions.put(key,version);
-   short[] halo=zexora$alpha3?zexora$halo(client.world,key):null;
-   if(zexora$alpha3)zexora$snapshots.put(key,zexora$snapshot(client.world,key));
+   Integer retryAt=zexora$rejected.get(key);
+   if(zexora$scheduled.contains(key)||(retryAt!=null&&zexora$tick<retryAt)||!client.world.getChunkManager().isChunkLoaded(bx>>4,bz>>4))continue;
+   if(budget--<=0)return;
    long snapshotStart=EngineProfiler.start();
    short[] blocks=new short[4096];var palette=new BlockPalette();
    boolean eligible=true;
@@ -66,7 +74,12 @@ public abstract class ChunkProbeMixin {
     blocks[x+16*(y+16*z)]=material;
    }
    EngineProfiler.end(EngineProfiler.Stage.SNAPSHOT,snapshotStart);
-   if(zexora$alpha3 && !eligible)continue; // skip this section only; the other neighbours still get their turn
+   if(zexora$alpha3 && !eligible){zexora$rejected.put(key,zexora$tick+REJECT_TICKS);continue;} // vanilla for now; rechecked later
+   zexora$rejected.remove(key);
+   zexora$scheduled.add(key);
+   long version=++zexora$serial;zexora$versions.put(key,version);
+   short[] halo=zexora$alpha3?zexora$halo(client.world,key):null;
+   if(zexora$alpha3)zexora$snapshots.put(key,zexora$snapshot(client.world,key));
    var world=client.world;var textures=List.copyOf(palette.textures());
    zexora$inFlight++;
    CompletableFuture.supplyAsync(()->{long t=EngineProfiler.start();try{return zexora$alpha3?NativeBridge.buildMeshWithNeighbors(blocks,halo):NativeBridge.buildMesh(blocks);}finally{EngineProfiler.end(EngineProfiler.Stage.MESH,t);}},zexora$workers).whenComplete((mesh,error)->client.execute(()->{

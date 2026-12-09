@@ -19,6 +19,7 @@ public final class WorldMeshPreview {
  private static boolean reportedDraw;
  private static volatile long resourceEpoch;
  public static long resourceEpoch(){return resourceEpoch;}
+ public static volatile int rejectedCount;
  public static void resourcesChanged(){resourceEpoch++;clear();}
  public static int testVertexCount(GpuChunkCache.Key key){return cache.contains(key)?testCounts.getOrDefault(key,-1):0;}
  private static final Map<GpuChunkCache.Key,Integer> testCounts=new HashMap<>();
@@ -51,7 +52,7 @@ public final class WorldMeshPreview {
   long now=System.currentTimeMillis();
   if(now-lastStatsMillis<10000)return;
   lastStatsMillis=now;
-  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),EngineRuntime.status());
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} rejectedSections={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),rejectedCount,EngineRuntime.status());
  }
  private static boolean reportedReplacementDraw;
  /**
@@ -95,8 +96,8 @@ public final class WorldMeshPreview {
  }
  public static void clear(){pending.clear();testCounts.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
-  active.removeIf(k->{if(Math.abs(k.x()-x)>32||Math.abs(k.y()-y)>16||Math.abs(k.z()-z)>32){cache.remove(k);return true;}return false;});
-  pending.removeIf(p->Math.abs(p.x()-x)>32||Math.abs(p.y()-y)>16||Math.abs(p.z()-z)>32);
+  active.removeIf(k->{if(Math.abs(k.x()-x)>64||Math.abs(k.y()-y)>32||Math.abs(k.z()-z)>64){cache.remove(k);return true;}return false;});
+  pending.removeIf(p->Math.abs(p.x()-x)>64||Math.abs(p.y()-y)>32||Math.abs(p.z()-z)>64);
  }
  private static void upload(Pending p){
   if(owner!=p.world()){cache.close();active.clear();owner=p.world();}
