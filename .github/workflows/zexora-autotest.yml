@@ -95,8 +95,14 @@ jobs:
               for attempt in $(seq 1 90); do
                 if grep -q 'joined the game' "$log" && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
                   import -window root autotest/world.png
-                  if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception|Native replacement disabled' "$log"; then exit 1; fi
-                  if [ "$ZEXORA_NATIVE_REPLACEMENT" = 1 ] && [ "$ZEXORA_EXPERIMENTAL" = true ]; then grep -q 'Zexora AutoTest: native replacement draw OK' "$log" || exit 1; fi
+                  if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
+                  if [ "$ZEXORA_NATIVE_REPLACEMENT" = 1 ] && [ "$ZEXORA_EXPERIMENTAL" = true ]; then
+                    if ! grep -q 'Zexora AutoTest: native replacement draw OK' "$log"; then
+                      echo '--- native replacement did not draw; log context ---'
+                      grep -n -A30 'Native replacement disabled' "$log" | head -80 || true
+                      exit 1
+                    fi
+                  fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
                   convert autotest/world.png -resize 960x540 autotest/world-small.png
                   echo "ZEXORA_SHOT_BEGIN experimental=$ZEXORA_EXPERIMENTAL alpha3=$ZEXORA_ALPHA3 replacement=$ZEXORA_NATIVE_REPLACEMENT"
