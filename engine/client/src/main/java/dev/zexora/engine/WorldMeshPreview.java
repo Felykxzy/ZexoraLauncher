@@ -36,11 +36,36 @@ public final class WorldMeshPreview {
   pending.removeIf(p->p.x()==key.x()&&p.y()==key.y()&&p.z()==key.z());
   active.remove(key);cache.remove(key);testCounts.remove(key);
  }
- private static final Set<GpuChunkCache.Key> claimedThisFrame=new HashSet<>();
- /** True when vanilla must skip this section because the native mesh is uploaded and valid. */
+ /** True when vanilla must skip this section because the native mesh is uploaded and valid; drawClaimed then draws it in place. */
  public static boolean claim(GpuChunkCache.Key key){
-  if(!ReplacementPolicy.permits(new ReplacementPolicy.Proof(true,active.contains(key)&&cache.contains(key),true,true,true,true)))return false;
-  claimedThisFrame.add(key);return true;
+  return ReplacementPolicy.permits(new ReplacementPolicy.Proof(true,active.contains(key)&&cache.contains(key),true,true,true,true));
+ }
+ private static boolean reportedReplacementDraw;
+ /**
+  * Draws a claimed section exactly where vanilla draws its chunk: same view and projection matrices and the
+  * same camera-relative offset. Returns false when nothing was drawn, so the caller can draw vanilla instead.
+  */
+ public static boolean drawClaimed(GpuChunkCache.Key key,Matrix4f view,Matrix4f projection,float x,float y,float z){
+  var buffer=cache.get(key);if(buffer==null)return false;
+  var model=new Matrix4f(view).translate(x,y,z);
+  var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
+  try{
+   RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+   RenderSystem.setShaderTexture(0,SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
+   buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+   if(!reportedReplacementDraw && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+    int error=org.lwjgl.opengl.GL11.glGetError();
+    if(error!=0)throw new IllegalStateException("OpenGL error after native replacement draw: "+error);
+    reportedReplacementDraw=true;
+    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: native replacement draw OK");
+   }
+   return true;
+  }catch(RuntimeException|LinkageError e){
+   ReplacementPolicy.failed(e);return false;
+  }finally{
+   VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);
+   if(oldShader!=null)oldShader.bind();
+  }
  }
  public static void clear(){pending.clear();testCounts.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
@@ -95,15 +120,12 @@ public final class WorldMeshPreview {
   var world=MinecraftClient.getInstance().world;
   if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world){long t=EngineProfiler.start();try{upload(p);}finally{EngineProfiler.end(EngineProfiler.Stage.UPLOAD,t);}}}
   if(owner!=world){clear();return;}
-  // Replacement mode must not draw the debug overlay on top of vanilla.
-  // Keep uploads available while the opaque-pass hook and visual parity are pending.
-  if(ReplacementPolicy.REQUESTED)return;
+  // Replacement mode draws claimed sections inside vanilla's terrain pass (drawClaimed), never as an overlay.
+  if(ReplacementPolicy.requested())return;
   long drawStart=EngineProfiler.start();
   var pos=camera.getPos();
   frustum.set(clipMatrix.set(projection).mul(view),false);
   for(var key:active){
-  // Replacement mode draws exactly the sections vanilla selected this frame (see WorldPreviewMixin).
-  if(ReplacementPolicy.REQUESTED && !claimedThisFrame.contains(key))continue;
   // Match the preview's actual camera-relative position, including its debug Y offset.
   float x=(float)(key.x()-pos.x),y=(float)(key.y()-pos.y),z=(float)(key.z()-pos.z);
   if(!frustum.testAab(x-.01f,y-.01f,z-.01f,x+16.01f,y+16.01f,z+16.01f))continue;
@@ -122,7 +144,6 @@ public final class WorldMeshPreview {
    }
   }finally{VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);}
   }
-  claimedThisFrame.clear();
   EngineProfiler.end(EngineProfiler.Stage.DRAW,drawStart);
   EngineProfiler.report(cache.used(),pending.size());
  }

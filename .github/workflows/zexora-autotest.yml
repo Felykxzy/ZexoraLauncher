@@ -15,18 +15,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - alpha3: '0'
+          # Vanilla reference: engine switched off entirely, used to compare the picture.
+          - experimental: 'false'
+            alpha3: '0'
             replacement: '0'
-          - alpha3: '1'
+          - experimental: 'true'
+            alpha3: '0'
             replacement: '0'
-          - alpha3: '1'
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '0'
+          - experimental: 'true'
+            alpha3: '1'
             replacement: '1'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
       ZEXORA_AUTOTEST: '1'
-      ZEXORA_NATIVE_REPLACE: '1'
+      ZEXORA_EXPERIMENTAL: ${{ matrix.experimental }}
+      ZEXORA_EXPECT_PROBE: ${{ matrix.experimental == 'true' && 'PROBE_OK' || 'DISABLED' }}
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
       WGPU_BACKEND: vulkan
@@ -52,7 +60,7 @@ jobs:
       - name: Prepare native probe
         run: |
           cp engine/target/release/libzexora_native.so engine/client/run/zexora-native/
-          printf 'preset=BALANCED\nexperimental=true\n' > engine/client/run/config/zexora-engine.properties
+          printf 'preset=BALANCED\nexperimental=%s\n' "$ZEXORA_EXPERIMENTAL" > engine/client/run/config/zexora-engine.properties
           # Skip the first-launch accessibility screen so the test reaches the title screen.
           printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\n' > engine/client/run/options.txt
       - name: Launch Minecraft and verify startup
@@ -80,14 +88,20 @@ jobs:
           for i in $(seq 1 180); do
             if ! kill -0 "$game_pid" 2>/dev/null; then echo 'Client exited prematurely'; for crash in engine/client/run/crash-reports/*.txt; do if [ -f "$crash" ]; then head -n 100 "$crash"; fi; done; head -n 160 autotest/client-console.log; tail -n 80 autotest/client-console.log; if [ -f "$log" ]; then tail -n 150 "$log"; fi; exit 1; fi
             if [ -f "$log" ] && grep -q 'Native mesh probe: FALLBACK' "$log"; then echo 'JNI or wgpu probe failed'; exit 1; fi
-            if [ -f "$log" ] && grep -q 'Native mesh probe: PROBE_OK' "$log" && grep -q 'Created:.*textures/atlas/blocks.png' "$log"; then
+            if [ -f "$log" ] && grep -q "Native mesh probe: $ZEXORA_EXPECT_PROBE" "$log" && grep -q 'Created:.*textures/atlas/blocks.png' "$log"; then
               sleep 5
               import -window root autotest/minecraft.png
               # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
               for attempt in $(seq 1 90); do
-                if grep -q 'joined the game' "$log" && { if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
+                if grep -q 'joined the game' "$log" && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
                   import -window root autotest/world.png
-                  if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
+                  if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception|Native replacement disabled' "$log"; then exit 1; fi
+                  if [ "$ZEXORA_NATIVE_REPLACEMENT" = 1 ] && [ "$ZEXORA_EXPERIMENTAL" = true ]; then grep -q 'Zexora AutoTest: native replacement draw OK' "$log" || exit 1; fi
+                  # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
+                  convert autotest/world.png -resize 960x540 autotest/world-small.png
+                  echo "ZEXORA_SHOT_BEGIN experimental=$ZEXORA_EXPERIMENTAL alpha3=$ZEXORA_ALPHA3 replacement=$ZEXORA_NATIVE_REPLACEMENT"
+                  base64 -w0 autotest/world-small.png; echo
+                  echo ZEXORA_SHOT_END
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: JNI boundary mutation checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: replacement policy checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: invalidation boundary checks OK' "$log" || exit 1; fi
