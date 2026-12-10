@@ -142,10 +142,15 @@ jobs:
                     echo '--- vanilla fallback row drew native sections ---'; exit 1
                   fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
-                  convert autotest/world-3.png -resize 640x360 -quality 60 autotest/world-small.jpg
-                  echo "ZSHOT_BEGIN $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT"
-                  base64 -w0 autotest/world-small.jpg | fold -w 1000 | while IFS= read -r chunk; do echo "ZSHOT $chunk"; done
-                  echo "ZSHOT_END"
+                  # All four scenes, small, so a human can see where a row differs from vanilla (see the compare job).
+                  for scene in 0 1 2 3; do
+                    f="autotest/world-$scene.png"
+                    [ -f "$f" ] || continue
+                    convert "$f" -resize 480x270 -quality 55 "autotest/small-$scene.jpg"
+                    echo "ZSHOT_BEGIN scene=$scene $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT shapes=$ZEXORA_SHAPES cutout=$ZEXORA_SHAPES_CUTOUT translucent=$ZEXORA_SHAPES_TRANSLUCENT"
+                    base64 -w0 "autotest/small-$scene.jpg" | fold -w 1000 | while IFS= read -r chunk; do echo "ZSHOT $chunk"; done
+                    echo "ZSHOT_END"
+                  done
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: JNI boundary mutation checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: replacement policy checks OK' "$log" || exit 1; fi
                   if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: invalidation boundary checks OK' "$log" || exit 1; fi
