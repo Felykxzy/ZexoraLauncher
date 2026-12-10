@@ -126,6 +126,15 @@ jobs:
                     if ! grep -q 'Zexora Shapes: registry installed' "$log"; then echo '--- shape registry was not installed ---'; grep -n 'Zexora Shapes' "$log" | head -20 || true; exit 1; fi
                     if ! grep -q 'Zexora AutoTest: shape section uploaded' "$log"; then echo '--- no shape section was uploaded ---'; grep -n 'Zexora Shapes\|Zexora AutoTest' "$log" | head -40 || true; exit 1; fi
                   fi
+                  # Coverage and fallback. The last stats line is cumulative: nativeDraws counts sections drawn natively.
+                  stats=$(grep 'Zexora Benchmark: stats' "$log" | tail -1 || true)
+                  echo "COVERAGE row experimental=$ZEXORA_EXPERIMENTAL alpha3=$ZEXORA_ALPHA3 replacement=$ZEXORA_NATIVE_REPLACEMENT shapes=$ZEXORA_SHAPES cutout=$ZEXORA_SHAPES_CUTOUT: ${stats:-no stats line}"
+                  if [ "$ZEXORA_SHAPES" != 0 ] && ! echo "$stats" | grep -qE 'nativeDraws=[1-9]'; then
+                    echo '--- shape row drew no native sections (coverage is zero) ---'; exit 1
+                  fi
+                  if [ "$ZEXORA_NATIVE_REPLACEMENT" = 0 ] && echo "$stats" | grep -qE 'nativeDraws=[1-9]'; then
+                    echo '--- vanilla fallback row drew native sections ---'; exit 1
+                  fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
                   convert autotest/world-3.png -resize 640x360 -quality 60 autotest/world-small.jpg
                   echo "ZSHOT_BEGIN $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT"
