@@ -72,8 +72,10 @@ public final class AutoTest {
                 }
                 if (!BENCH && !readyLogged && mc.world != null && mc.player != null
                         && mc.currentScreen == null && mc.getOverlay() == null) {
-                    if (readySince < 0) readySince = seconds;
-                    else if (seconds - readySince >= 30) {
+                    if (readySince < 0) {
+                        readySince = seconds;
+                        mc.execute(() -> placeForComparison(mc));
+                    } else if (seconds - readySince >= 30) {
                         var at = mc.player.getBlockPos();
                         boolean near = true;
                         for (int dx = -2; dx <= 2; dx++)
@@ -106,6 +108,29 @@ public final class AutoTest {
         }, "zexora-autotest-watchdog");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /**
+     * Same camera in every AutoTest row, so the screenshots can be compared: a fixed column (the same one the
+     * benchmark uses), looking along yaw 0 and pitch 0, with the HUD hidden so only terrain is compared.
+     */
+    private static void placeForComparison(MinecraftClient client) {
+        if (client.player == null || client.getServer() == null) return;
+        var server = client.getServer();
+        var uuid = client.player.getUuid();
+        var surface = new double[1];
+        server.submit(() -> {
+            var player = server.getPlayerManager().getPlayer(uuid);
+            if (player == null) throw new IllegalStateException("AutoTest player missing");
+            surface[0] = player.getServerWorld().getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, -10, 5);
+            player.requestTeleport(-9.5, surface[0], 5.5);
+        }).join();
+        client.player.setPosition(-9.5, surface[0], 5.5);
+        client.player.setVelocity(0, 0, 0);
+        client.player.setYaw(0f);
+        client.player.setPitch(0f);
+        client.options.hudHidden = true;
+        LOG.info("Zexora AutoTest: camera fixed at -9.5,{},5.5 yaw=0 pitch=0 hud=hidden", surface[0]);
     }
 
     /** Called every frame a screen is rendered. */
