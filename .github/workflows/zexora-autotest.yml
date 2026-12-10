@@ -47,7 +47,7 @@ jobs:
       ZEXORA_EXPECT_PROBE: ${{ matrix.experimental == 'true' && 'PROBE_OK' || 'DISABLED' }}
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
-      ZEXORA_SHAPES: ${{ matrix.shapes || '0' }}
+      ZEXORA_SHAPES: ${{ matrix.shapes && '1' || '0' }}
       ZEXORA_SHAPES_CUTOUT: ${{ matrix.shapes == '2' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
