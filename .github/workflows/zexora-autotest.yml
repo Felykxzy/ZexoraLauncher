@@ -100,8 +100,10 @@ jobs:
               import -window root autotest/minecraft.png
               # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
               for attempt in $(seq 1 90); do
-                if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: comparison shot saved' "$log" && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
-                  if [ ! -s autotest/world.png ]; then echo 'game did not save the comparison shot'; exit 1; fi
+                if grep -q 'joined the game' "$log" && [ "$(grep -c 'Zexora AutoTest: comparison shot saved' "$log")" -ge 3 ] && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
+                  for scene in 0 1 2; do
+                    if [ ! -s "autotest/world-$scene.png" ]; then echo "game did not save comparison shot $scene"; exit 1; fi
+                  done
                   echo "DIAG shot: $(grep -o 'Zexora AutoTest: camera at shot[^\r]*' "$log" | head -1)"
                   echo "DIAG camera: $(grep -o 'Zexora AutoTest: camera fixed[^\r]*' "$log" | head -1)"
                   echo "DIAG ready: $(grep -c 'Zexora AutoTest: world ready' "$log")"
@@ -119,7 +121,7 @@ jobs:
                     if ! grep -q 'Zexora AutoTest: shape section uploaded' "$log"; then echo '--- no shape section was uploaded ---'; grep -n 'Zexora Shapes\|Zexora AutoTest' "$log" | head -40 || true; exit 1; fi
                   fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
-                  convert autotest/world.png -resize 640x360 -quality 60 autotest/world-small.jpg
+                  convert autotest/world-0.png -resize 640x360 -quality 60 autotest/world-small.jpg
                   echo "ZSHOT_BEGIN $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT"
                   base64 -w0 autotest/world-small.jpg | fold -w 1000 | while IFS= read -r chunk; do echo "ZSHOT $chunk"; done
                   echo "ZSHOT_END"
@@ -181,18 +183,18 @@ jobs:
       - name: Compare vanilla and shape screenshots
         run: |
           set -e
-          v=$(find cmp/vanilla -name world.png | head -1)
-          s=$(find cmp/shapes -name world.png | head -1)
-          if [ -z "$v" ] || [ -z "$s" ]; then echo 'missing world.png'; exit 1; fi
-          out=$(compare -metric NCC "$v" "$s" null: 2>&1 || true)
-          echo "NCC vanilla vs shapes: $out"
-          mae=$(compare -metric MAE "$v" "$s" null: 2>&1 || true)
-          echo "MAE vanilla vs shapes: $mae"
-          norm=$(echo "$mae" | sed -n 's/.*(\([0-9.e+-]*\)).*/\1/p')
-          if [ -z "$norm" ]; then echo 'could not read MAE'; exit 1; fi
-          # 0.15 of full range is far beyond any timing or antialiasing noise; it only catches gross breakage.
-          if python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
-            echo "screenshots agree within the gross-failure limit (normalized MAE $norm)"
-          else
-            echo "screenshots differ grossly (normalized MAE $norm > 0.15)"; exit 1
-          fi
+          fail=0
+          for scene in 0 1 2; do
+            v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
+            s=$(find cmp/shapes -name "world-$scene.png" | head -1)
+            if [ -z "$v" ] || [ -z "$s" ]; then echo "missing scene $scene screenshot"; exit 1; fi
+            mae=$(compare -metric MAE "$v" "$s" null: 2>&1 || true)
+            norm=$(echo "$mae" | sed -n 's/.*(\([0-9.e+-]*\)).*/\1/p')
+            if [ -z "$norm" ]; then echo "scene $scene: could not read MAE"; exit 1; fi
+            echo "scene $scene: MAE vanilla vs shapes = $mae"
+            # 0.15 of full range is far beyond timing or antialiasing noise; it only catches gross breakage.
+            if ! python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
+              echo "scene $scene differs grossly (normalized MAE $norm > 0.15)"; fail=1
+            fi
+          done
+          exit $fail

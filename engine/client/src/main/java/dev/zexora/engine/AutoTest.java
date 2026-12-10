@@ -50,12 +50,11 @@ public final class AutoTest {
             boolean readyLogged = false;
             int readySince = -1;
             // The comparison picture is taken by the game itself, 5 s after the world is ready.
-            int shotAt = -1;
-            boolean shotDone = false;
-            // Alpha3WorldTest teleports the player to its test area and switches to spectator, so the camera is
-            // placed again after those checks, then the picture is taken 5 s later.
-            int placeAt = -1;
-            boolean placedAgain = false;
+            // Comparison scenes: each is placed, then photographed 4 s later. Alpha3WorldTest teleports the player
+            // away and switches to spectator, so the placement happens after the world is ready.
+            int scene = 0;
+            int phaseAt = -1;
+            boolean scenePlaced = false;
             while (true) {
                 try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
                 seconds++;
@@ -81,7 +80,7 @@ public final class AutoTest {
                         && mc.currentScreen == null && mc.getOverlay() == null) {
                     if (readySince < 0) {
                         readySince = seconds;
-                        mc.execute(() -> placeForComparison(mc));
+                        mc.execute(() -> placeForComparison(mc, 0));
                     } else if (seconds - readySince >= 30) {
                         var at = mc.player.getBlockPos();
                         boolean near = true;
@@ -90,21 +89,25 @@ public final class AutoTest {
                                 near &= mc.world.getChunkManager().isChunkLoaded((at.getX() >> 4) + dx, (at.getZ() >> 4) + dz);
                         if (near) {
                             readyLogged = true;
-                            placeAt = seconds + 3;
-                            shotAt = seconds + 8;
+                            phaseAt = seconds + 3;
                             LOG.info("Zexora AutoTest: world ready");
                         }
                     }
                 } else if (!BENCH) {
                     readySince = -1;
                 }
-                if (placeAt > 0 && !placedAgain && seconds >= placeAt && mc.world != null && mc.currentScreen == null) {
-                    placedAgain = true;
-                    mc.execute(() -> placeForComparison(mc));
-                }
-                if (shotAt > 0 && !shotDone && seconds >= shotAt && mc.world != null && mc.currentScreen == null) {
-                    shotDone = true;
-                    mc.execute(() -> saveComparisonShot(mc));
+                if (readyLogged && scene < SCENES.length && seconds >= phaseAt && mc.world != null && mc.currentScreen == null) {
+                    final int s = scene;
+                    if (!scenePlaced) {
+                        scenePlaced = true;
+                        mc.execute(() -> placeForComparison(mc, s));
+                        phaseAt = seconds + 4;
+                    } else {
+                        scenePlaced = false;
+                        mc.execute(() -> saveComparisonShot(mc, s));
+                        scene++;
+                        phaseAt = seconds + 2;
+                    }
                 }
                 if (seconds % 10 != 0) continue;
                 Screen screen = mc.currentScreen;
@@ -128,46 +131,58 @@ public final class AutoTest {
     }
 
     /**
-     * Same camera in every AutoTest row, so the screenshots can be compared: a fixed column (the same one the
-     * benchmark uses), looking along yaw 0 and pitch 0, with the HUD hidden so only terrain is compared.
+     * Comparison scenes, identical in every AutoTest row: x, z, yaw, pitch. They lie inside the chunks loaded
+     * around the spawn. Scene 0 is the original view; scene 1 stands at a chunk corner looking up; scene 2 looks
+     * down at the ground.
      */
-    private static void placeForComparison(MinecraftClient client) {
+    static final double[][] SCENES = {
+            {-9.5, 5.5, 0, 0},
+            {15.5, 15.5, 90, 10},
+            {-20.5, -10.5, 270, -30},
+    };
+
+    /** Places the player for one comparison scene: the ground of its column, fixed rotation, survival, no HUD. */
+    private static void placeForComparison(MinecraftClient client, int scene) {
         if (client.player == null || client.getServer() == null) return;
         var server = client.getServer();
         var uuid = client.player.getUuid();
+        double x = SCENES[scene][0], z = SCENES[scene][1];
+        float yaw = (float) SCENES[scene][2], pitch = (float) SCENES[scene][3];
         var surface = new double[1];
         server.submit(() -> {
             var player = server.getPlayerManager().getPlayer(uuid);
             if (player == null) throw new IllegalStateException("AutoTest player missing");
-            surface[0] = player.getServerWorld().getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, -10, 5);
+            surface[0] = player.getServerWorld().getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
+                    (int) Math.floor(x), (int) Math.floor(z));
             // The teleport packet carries the server's rotation, so set it here, or the client keeps the old view.
-            player.setYaw(0f);
-            player.setPitch(0f);
+            player.setYaw(yaw);
+            player.setPitch(pitch);
             // Survival, as in the vanilla row: the Alpha3 checks leave the player in spectator mode.
             player.changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
-            player.requestTeleport(-9.5, surface[0], 5.5);
+            player.requestTeleport(x, surface[0], z);
         }).join();
-        client.player.setPosition(-9.5, surface[0], 5.5);
+        client.player.setPosition(x, surface[0], z);
         client.player.setVelocity(0, 0, 0);
-        client.player.setYaw(0f);
-        client.player.setPitch(0f);
+        client.player.setYaw(yaw);
+        client.player.setPitch(pitch);
         client.options.hudHidden = true;
-        LOG.info("Zexora AutoTest: camera fixed at -9.5,{},5.5 yaw=0 pitch=0 hud=hidden", surface[0]);
+        LOG.info("Zexora AutoTest: camera scene={} at {},{},{} yaw={} pitch={} hud=hidden", scene, x, surface[0], z, yaw, pitch);
     }
 
     /**
      * Writes the game's own framebuffer to ZEXORA_SHOT_PATH. No window chrome, no X capture timing. The log line
      * records the camera and HUD state, so a picture mismatch can be explained from the log.
      */
-    private static void saveComparisonShot(MinecraftClient client) {
-        String path = System.getenv("ZEXORA_SHOT_PATH");
-        if (path == null || path.isEmpty() || client.player == null) return;
-        LOG.info("Zexora AutoTest: camera at shot pos={},{},{} yaw={} pitch={} hud={}",
+    private static void saveComparisonShot(MinecraftClient client, int scene) {
+        String base = System.getenv("ZEXORA_SHOT_PATH");
+        if (base == null || base.isEmpty() || client.player == null) return;
+        String path = base.replace(".png", "-" + scene + ".png");
+        LOG.info("Zexora AutoTest: camera at shot scene={} pos={},{},{} yaw={} pitch={} hud={}", scene,
                 client.player.getX(), client.player.getY(), client.player.getZ(),
                 client.player.getYaw(), client.player.getPitch(), client.options.hudHidden);
         try (var image = net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(client.getFramebuffer())) {
             image.writeTo(java.nio.file.Path.of(path));
-            LOG.info("Zexora AutoTest: comparison shot saved {}x{}", image.getWidth(), image.getHeight());
+            LOG.info("Zexora AutoTest: comparison shot saved scene={} {}x{}", scene, image.getWidth(), image.getHeight());
         } catch (java.io.IOException e) {
             LOG.warn("Zexora AutoTest: comparison shot failed", e);
         }
