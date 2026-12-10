@@ -24,7 +24,7 @@ public abstract class ChunkProbeMixin {
  @Unique private final Map<GpuChunkCache.Key,Integer> zexora$rejected=new HashMap<>();
  @Unique private int zexora$tick;
  @Unique private int zexora$poll;
- @Unique private static final int SCAN_RADIUS=3, REJECT_TICKS=100, NEAR_H=64, NEAR_V=32;
+ @Unique private static final int SCAN_RADIUS=3, REJECT_TICKS=1200, NEAR_H=64, NEAR_V=32;
  @Unique private long zexora$resourceEpoch=-1;
  @Unique private static final boolean zexora$alpha3="1".equals(System.getenv("ZEXORA_ALPHA3"));
  @Inject(method="tick",at=@At("TAIL"))
@@ -42,6 +42,7 @@ public abstract class ChunkProbeMixin {
   zexora$snapshots.keySet().retainAll(zexora$scheduled);
   zexora$versions.keySet().retainAll(zexora$scheduled);
   WorldMeshPreview.retainNear(cx,cy,cz);
+  WorldMeshPreview.reportProfile();
   // Polling fallback for light and ambient changes (block edits arrive as events). One section, every 10th tick:
   // a snapshot reads about 11k world values on the main thread, so checking every tick was the replacement cost.
   if(zexora$alpha3 && !zexora$snapshots.isEmpty() && zexora$poll++%10==0){
@@ -98,6 +99,7 @@ public abstract class ChunkProbeMixin {
  }
  @Unique private void zexora$invalidate(GpuChunkCache.Key key){
   zexora$scheduled.remove(key);zexora$snapshots.remove(key);zexora$versions.remove(key);
+  zexora$rejected.remove(key); // a block changed here, so its cube-only status must be checked again
   WorldMeshPreview.invalidate(key);
  }
  @Unique private static short[] zexora$halo(ClientWorld world,GpuChunkCache.Key k){
