@@ -62,13 +62,16 @@ public final class Benchmark {
             var server = client.getServer();
             if (server == null) { running = false; throw new IllegalStateException("Benchmark requires integrated server"); }
             var uuid = client.player.getUuid();
+            var surface = new double[1];
             server.submit(() -> {
                 var player = server.getPlayerManager().getPlayer(uuid);
                 if (player == null) throw new IllegalStateException("Benchmark player missing");
                 player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
-                player.requestTeleport(-9.5, 136.0, 5.5);
+                // Stand on the real ground of a fixed column, so the scene is the same in every run.
+                surface[0] = player.getServerWorld().getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, -10, 5);
+                player.requestTeleport(-9.5, surface[0], 5.5);
             }).join();
-            client.player.setPosition(-9.5, 136.0, 5.5);
+            client.player.setPosition(-9.5, surface[0], 5.5);
             client.player.setVelocity(0, 0, 0);
         }
         originX=client.player.getX(); originY=client.player.getY(); originZ=client.player.getZ();
