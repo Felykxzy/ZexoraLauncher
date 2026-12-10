@@ -127,7 +127,7 @@ jobs:
                     if ! grep -q 'Zexora AutoTest: shape section uploaded' "$log"; then echo '--- no shape section was uploaded ---'; grep -n 'Zexora Shapes\|Zexora AutoTest' "$log" | head -40 || true; exit 1; fi
                   fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
-                  convert autotest/world-0.png -resize 640x360 -quality 60 autotest/world-small.jpg
+                  convert autotest/world-3.png -resize 640x360 -quality 60 autotest/world-small.jpg
                   echo "ZSHOT_BEGIN $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT"
                   base64 -w0 autotest/world-small.jpg | fold -w 1000 | while IFS= read -r chunk; do echo "ZSHOT $chunk"; done
                   echo "ZSHOT_END"
