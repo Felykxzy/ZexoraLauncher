@@ -131,6 +131,9 @@ public final class AutoTest {
             var player = server.getPlayerManager().getPlayer(uuid);
             if (player == null) throw new IllegalStateException("AutoTest player missing");
             surface[0] = player.getServerWorld().getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, -10, 5);
+            // The teleport packet carries the server's rotation, so set it here, or the client keeps the old view.
+            player.setYaw(0f);
+            player.setPitch(0f);
             player.requestTeleport(-9.5, surface[0], 5.5);
         }).join();
         client.player.setPosition(-9.5, surface[0], 5.5);

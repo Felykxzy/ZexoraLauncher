@@ -102,6 +102,7 @@ jobs:
               for attempt in $(seq 1 90); do
                 if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: comparison shot saved' "$log" && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
                   if [ ! -s autotest/world.png ]; then echo 'game did not save the comparison shot'; exit 1; fi
+                  echo "DIAG shot: $(grep -o 'Zexora AutoTest: camera at shot[^\r]*' "$log" | head -1)"
                   echo "DIAG camera: $(grep -o 'Zexora AutoTest: camera fixed[^\r]*' "$log" | head -1)"
                   echo "DIAG ready: $(grep -c 'Zexora AutoTest: world ready' "$log")"
                   if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
