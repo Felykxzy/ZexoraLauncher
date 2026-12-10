@@ -134,6 +134,7 @@ jobs:
                   fi
                   # Coverage and fallback. The last stats line is cumulative: nativeDraws counts sections drawn natively.
                   stats=$(grep 'Zexora Benchmark: stats' "$log" | tail -1 || true)
+                  echo "REJECTS row shapes=$ZEXORA_SHAPES: $(grep 'Zexora Benchmark: rejects' "$log" | tail -1 || true)"
                   echo "COVERAGE row experimental=$ZEXORA_EXPERIMENTAL alpha3=$ZEXORA_ALPHA3 replacement=$ZEXORA_NATIVE_REPLACEMENT shapes=$ZEXORA_SHAPES cutout=$ZEXORA_SHAPES_CUTOUT: ${stats:-no stats line}"
                   if [ "$ZEXORA_SHAPES" != 0 ] && ! echo "$stats" | grep -qE 'nativeDraws=[1-9]'; then
                     echo '--- shape row drew no native sections (coverage is zero) ---'; exit 1

@@ -139,7 +139,10 @@ public final class ShapeRegistry {
    return Entry.EMPTY;
   }
   Entry cube = describeCube(state, model, textures, layer);
-  return cube != null ? cube : describeGeneral(state, model, textures, layer);
+  if (cube != null) return cube;
+  // Partial models are used only in the opaque layer. Cutout (plants) and glass stay full cubes: a general
+  // cutout model broke the terrain in the AutoTest comparison (MAE 0.117 vs 0.0001 for cubes only).
+  return layer == LAYER_OPAQUE ? describeGeneral(state, model, textures, layer) : Entry.EMPTY;
  }
 
  /** A full block with exactly one quad per face. Only these mark the block as a culling cube. Null if not one. */
@@ -184,7 +187,7 @@ public final class ShapeRegistry {
 
  private static boolean addGeneralQuad(List<byte[]> quads, BlockState state, BakedQuad quad,
    List<Identifier> textures, int layer, int cull) {
-  if (quad.hasTint() && !CUTOUT) return false;
+  if (quad.hasTint()) return false; // tints are used by cutout cubes only
   var sprite = quad.getSprite();
   // The winding follows the quad's own face direction, as encodeQuad expects.
   quads.add(encodeQuad(quad.getVertexData(), quad.getFace(), cull,
