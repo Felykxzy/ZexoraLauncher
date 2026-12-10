@@ -177,6 +177,9 @@ pub fn mesh_shapes(blocks: &[u16], halo: &[u16], registry: &Registry) -> Result<
                     continue;
                 }
                 let model = registry.model(id).ok_or("block state has no model")?;
+                if model.quads.is_empty() {
+                    return Err("block state has no model");
+                }
                 let origin = [x as f32, y as f32, z as f32];
                 for q in &model.quads {
                     if q.cull >= 0 {
@@ -516,6 +519,17 @@ mod tests {
         }
         let m = mesh_shapes(&b, &halo, &registry()).unwrap();
         assert_eq!(m.indices[LAYER_OPAQUE as usize].len(), 5 * 6);
+    }
+
+    #[test]
+    fn empty_model_is_an_error_not_silent_air() {
+        // Id 2 exists in the table but has no quads and is not a cube: it must not vanish silently.
+        let mut b = blocks();
+        b[idx(1, 1, 1)] = 0;
+        let mut reg = registry();
+        reg.models[LEAVES as usize] = Model::default();
+        b[idx(1, 1, 1)] = LEAVES;
+        assert!(mesh_shapes(&b, &no_halo(), &reg).is_err());
     }
 
     #[test]
