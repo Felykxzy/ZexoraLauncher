@@ -40,6 +40,8 @@ public final class ShapeRegistry {
  private static final int LAYER_TRANSLUCENT = 2;
  /** Cutout blocks (leaves, grass, flowers) and tinted quads are described only when this is set. */
  static final boolean CUTOUT = "1".equals(System.getenv("ZEXORA_SHAPES_CUTOUT"));
+ /** Partial models (stairs, slabs) in the opaque layer. Off by default, see describe(). */
+ static final boolean PARTIAL = "1".equals(System.getenv("ZEXORA_SHAPES_PARTIAL"));
  /** Translucent blocks (glass) are described only when this is set. Fluids are never described. */
  static final boolean TRANSLUCENT = "1".equals(System.getenv("ZEXORA_SHAPES_TRANSLUCENT"));
  /** 12 corner floats, 8 uv floats, then texture, layer, tint (u32) and cull (i32). */
@@ -140,9 +142,9 @@ public final class ShapeRegistry {
   }
   Entry cube = describeCube(state, model, textures, layer);
   if (cube != null) return cube;
-  // Partial models are used only in the opaque layer. Cutout (plants) and glass stay full cubes: a general
-  // cutout model broke the terrain in the AutoTest comparison (MAE 0.117 vs 0.0001 for cubes only).
-  return layer == LAYER_OPAQUE ? describeGeneral(state, model, textures, layer) : Entry.EMPTY;
+  // Partial models (stairs, slabs, snow layers) are off by default: with them on, the comparison got much worse
+  // (cutout row MAE 0.117 and up). Enable with ZEXORA_SHAPES_PARTIAL=1 only to debug.
+  return PARTIAL && layer == LAYER_OPAQUE ? describeGeneral(state, model, textures, layer) : Entry.EMPTY;
  }
 
  /** A full block with exactly one quad per face. Only these mark the block as a culling cube. Null if not one. */
@@ -151,18 +153,20 @@ public final class ShapeRegistry {
   var quads = new ArrayList<byte[]>(6);
   for (int face = 0; face < 6; face++) {
    Direction dir = FACE_ORDER[face];
+   // One quad per face, or a base plus a tinted overlay (grass block sides). Each must cover the whole face.
    List<BakedQuad> faceQuads = seedStable(state, model, dir);
-   if (faceQuads == null || faceQuads.size() != 1) return null;
-   BakedQuad quad = faceQuads.get(0);
-   if (quad.hasTint() && !CUTOUT) return null;
-   var sprite = quad.getSprite();
-   if (!CubeFaceValidation.valid(quad.getVertexData(), dir.getAxis().ordinal(),
-     dir.getDirection() == Direction.AxisDirection.POSITIVE,
-     sprite.getMinU(), sprite.getMaxU(), sprite.getMinV(), sprite.getMaxV())) {
-    return null;
+   if (faceQuads == null || faceQuads.isEmpty() || faceQuads.size() > 2) return null;
+   for (BakedQuad quad : faceQuads) {
+    if (quad.hasTint() && !CUTOUT) return null;
+    var sprite = quad.getSprite();
+    if (!CubeFaceValidation.valid(quad.getVertexData(), dir.getAxis().ordinal(),
+      dir.getDirection() == Direction.AxisDirection.POSITIVE,
+      sprite.getMinU(), sprite.getMaxU(), sprite.getMinV(), sprite.getMaxV())) {
+     return null;
+    }
+    quads.add(encodeQuad(quad.getVertexData(), dir, face,
+      indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad)));
    }
-   quads.add(encodeQuad(quad.getVertexData(), dir, face,
-     indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad)));
   }
   int flags = FLAG_FULL_CUBE | (state.isOpaqueFullCube() ? FLAG_FULL_OPAQUE : 0);
   return new Entry(flags, quads);
