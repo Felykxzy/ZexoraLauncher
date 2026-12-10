@@ -163,7 +163,7 @@ public final class ShapeRegistry {
   * The corner order is flipped when needed so that the triangles wind against the face normal,
   * as shapes.rs requires.
   */
- private static float[] encodeQuad(int[] data, Direction dir, int cullIndex, int texture) {
+ private static byte[] encodeQuad(int[] data, Direction dir, int cullIndex, int texture) {
   float[][] p = new float[4][3];
   float[][] uv = new float[4][2];
   for (int i = 0; i < 4; i++) {
