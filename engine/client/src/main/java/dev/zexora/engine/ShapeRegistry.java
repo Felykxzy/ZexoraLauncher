@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 /**
@@ -38,7 +39,9 @@ public final class ShapeRegistry {
  /** 12 corner floats, 8 uv floats, then texture, layer, tint (u32) and cull (i32). */
  private static final int QUAD_BYTES = 12 * 4 + 8 * 4 + 4 * 4;
 
- public record Built(byte[] table, List<Identifier> textures, int cubeStates, int totalStates) {}
+ public record Built(byte[] table, List<Identifier> textures, BitSet cubeIds, int totalStates) {
+  public boolean isCube(int id) { return id > 0 && cubeIds.get(id); }
+ }
 
  private record Entry(int flags, List<byte[]> quads) {
   static final Entry EMPTY = new Entry(0, List.of());
@@ -62,13 +65,18 @@ public final class ShapeRegistry {
    current = built;
    LoggerFactory.getLogger("ZexoraEngine").info(
      "Zexora Shapes: registry installed, cubeStates={} totalStates={} textures={} bytes={} ms={}",
-     built.cubeStates(), built.totalStates(), built.textures().size(), built.table().length,
+     built.cubeIds().cardinality(), built.totalStates(), built.textures().size(), built.table().length,
      (System.nanoTime() - start) / 1_000_000);
    return true;
   } catch (Throwable t) {
    LoggerFactory.getLogger("ZexoraEngine").warn("Zexora Shapes: registry build failed, vanilla only", t);
    return false;
   }
+ }
+
+ /** Forgets the installed registry; the next ensureInstalled() rebuilds it from the new models. */
+ public static synchronized void reset() {
+  current = null;
  }
 
  /** The last installed registry, or null. */
@@ -82,7 +90,7 @@ public final class ShapeRegistry {
   var textures = new ArrayList<Identifier>();
   int size = Block.STATE_IDS.size();
   var encoded = new ArrayList<Entry>(size);
-  int cubes = 0;
+  var cubeIds = new BitSet(size);
   for (int id = 0; id < size; id++) {
    BlockState state = Block.STATE_IDS.get(id);
    Entry entry = Entry.EMPTY;
@@ -92,7 +100,7 @@ public final class ShapeRegistry {
     }
     entry = describe(state, renderer.getModel(state), textures);
    }
-   if ((entry.flags() & FLAG_FULL_CUBE) != 0) cubes++;
+   if ((entry.flags() & FLAG_FULL_CUBE) != 0) cubeIds.set(id);
    encoded.add(entry);
   }
 
@@ -105,7 +113,7 @@ public final class ShapeRegistry {
    out.putInt(e.quads().size());
    for (byte[] q : e.quads()) out.put(q);
   }
-  return new Built(out.array(), List.copyOf(textures), cubes, size);
+  return new Built(out.array(), List.copyOf(textures), cubeIds, size);
  }
 
  private static Entry describe(BlockState state, BakedModel model, List<Identifier> textures) {

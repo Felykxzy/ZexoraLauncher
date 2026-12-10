@@ -14,7 +14,8 @@ import java.nio.*;
 import java.util.*;
 
 public final class WorldMeshPreview {
- private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){}
+ private record Pending(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures,ShapeMesh shape){}
+ private static boolean reportedShape;
  private static final ArrayDeque<Pending> pending=new ArrayDeque<>();
  private static boolean reportedDraw;
  private static volatile long resourceEpoch;
@@ -32,7 +33,11 @@ public final class WorldMeshPreview {
  private static final GpuChunkCache cache=new GpuChunkCache(256L*1024*1024);
  private WorldMeshPreview(){}
  public static void submit(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){
-  if(pending.size()<32)pending.addLast(new Pending(world,x,y,z,bytes,List.copyOf(textures)));
+  if(pending.size()<32)pending.addLast(new Pending(world,x,y,z,bytes,List.copyOf(textures),null));
+ }
+ /** Queues a section built by the shape mesher (model-driven geometry, atlas UVs already in the vertices). */
+ public static void submitShape(ClientWorld world,int x,int y,int z,ShapeMesh shape){
+  if(pending.size()<32)pending.addLast(new Pending(world,x,y,z,null,List.of(),shape));
  }
  public static void reportProfile(){EngineProfiler.report(cache.used(),pending.size());}
  public static void invalidate(GpuChunkCache.Key key){
@@ -104,7 +109,7 @@ public final class WorldMeshPreview {
  private static void upload(Pending p){
   if(owner!=p.world()){cache.close();active.clear();owner=p.world();}
   var key=new GpuChunkCache.Key(p.x(),p.y(),p.z());
-  
+  if(p.shape()!=null){uploadShape(p,key);return;}
   if(p.bytes()==null||p.bytes().length<8)return;
   var data=ByteBuffer.wrap(p.bytes()).order(ByteOrder.LITTLE_ENDIAN);
   int nv=data.getInt(),ni=data.getInt();
@@ -143,6 +148,46 @@ public final class WorldMeshPreview {
   if(cache.put(key,buffer,count*28)){active.add(key);if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)count);}
   testCounts.keySet().removeIf(k->!cache.contains(k));
   // Evictions happen only on upload; do not touch every LRU entry each frame.
+  active.removeIf(k->!cache.contains(k));
+ }
+  /**
+  * Uploads a shape-mesher section. Every index becomes one vertex: position is the section origin plus the
+  * shape position, UV is the atlas UV from the registry (already absolute), and light is sampled per vertex.
+  * Only the opaque layer is drawn for now.
+  */
+ private static void uploadShape(Pending p,GpuChunkCache.Key key){
+  var m=p.shape();
+  int n=m.indexCount(ShapeMesh.LAYER_OPAQUE);
+  if(n<=0||n%6!=0)return;
+  var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_TEXTURE_COLOR);
+  long count=0;
+  var du=new float[3];var dv=new float[3];var normal=new float[3];
+  for(int i=0;i<n;i++){
+   int v=m.index(ShapeMesh.LAYER_OPAQUE,i);
+   if(m.vertexLayer(v)!=ShapeMesh.LAYER_OPAQUE)return;
+   // Vertices come four per quad in corner order 0,1,2,3, so the quad base gives the face edges.
+   int base=v-(v%4), corner=v%4;
+   int cu=(corner==1||corner==2)?1:0, cv=corner>=2?1:0;
+   for(int k=0;k<3;k++){
+    du[k]=m.vertexFloat(base+1,k)-m.vertexFloat(base,k);
+    dv[k]=m.vertexFloat(base+3,k)-m.vertexFloat(base,k);
+    normal[k]=m.vertexFloat(v,3+k);
+   }
+   float lx=m.vertexFloat(v,0),ly=m.vertexFloat(v,1),lz=m.vertexFloat(v,2);
+   int light=VertexLighting.sample(p.world(),p.x()+lx,p.y()+ly,p.z()+lz,normal[0],normal[1],normal[2],du,dv,1,1,cu,cv);
+   builder.vertex(p.x()+lx,p.y()+ly,p.z()+lz).texture(m.vertexFloat(v,6),m.vertexFloat(v,7)).color(light,light,light,255);
+   count++;
+  }
+  var built=builder.endNullable();
+  if(built==null)return;
+  var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
+  try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
+  if(cache.put(key,buffer,count*28)){active.add(key);if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)count);}
+  if(!reportedShape && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+   reportedShape=true;
+   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: shape section uploaded, vertices={}",count);
+  }
+  testCounts.keySet().removeIf(k->!cache.contains(k));
   active.removeIf(k->!cache.contains(k));
  }
  public static void draw(Camera camera,Matrix4f view,Matrix4f projection){

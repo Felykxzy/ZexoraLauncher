@@ -28,6 +28,11 @@ jobs:
           - experimental: 'true'
             alpha3: '1'
             replacement: '1'
+          # Shape mesher: model-driven geometry from the Java-built registry; must upload at least one shape section.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '1'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -37,6 +42,7 @@ jobs:
       ZEXORA_EXPECT_PROBE: ${{ matrix.experimental == 'true' && 'PROBE_OK' || 'DISABLED' }}
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
+      ZEXORA_SHAPES: ${{ matrix.shapes || '0' }}
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
     steps:
@@ -104,6 +110,10 @@ jobs:
                       exit 1
                     fi
                   fi
+                  if [ "$ZEXORA_SHAPES" = 1 ]; then
+                    if ! grep -q 'Zexora Shapes: registry installed' "$log"; then echo '--- shape registry was not installed ---'; grep -n 'Zexora Shapes' "$log" | head -20 || true; exit 1; fi
+                    if ! grep -q 'Zexora AutoTest: shape section uploaded' "$log"; then echo '--- no shape section was uploaded ---'; grep -n 'Zexora Shapes\|Zexora AutoTest' "$log" | head -40 || true; exit 1; fi
+                  fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
                   convert autotest/world.png -resize 640x360 -quality 60 autotest/world-small.jpg
                   echo "ZSHOT_BEGIN $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT"
@@ -134,7 +144,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: zexora-autotest-report-${{ matrix.experimental }}-${{ matrix.alpha3 }}-${{ matrix.replacement }}
+          name: zexora-autotest-report-${{ matrix.experimental }}-${{ matrix.alpha3 }}-${{ matrix.replacement }}-${{ matrix.shapes || '0' }}
           path: |
             autotest/
             engine/client/run/logs/

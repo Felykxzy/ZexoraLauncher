@@ -1,5 +1,6 @@
 package dev.zexora.engine.mixin;
 import dev.zexora.engine.*;
+import net.minecraft.block.Block;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
@@ -27,12 +28,16 @@ public abstract class ChunkProbeMixin {
  @Unique private static final int SCAN_RADIUS=3, REJECT_TICKS=1200, NEAR_H=64, NEAR_V=32;
  @Unique private long zexora$resourceEpoch=-1;
  @Unique private static final boolean zexora$alpha3="1".equals(System.getenv("ZEXORA_ALPHA3"));
+ // Shape mesher path (model-driven geometry). Needs the alpha3 path, which provides block-change invalidation.
+ @Unique private static final boolean zexora$shapes=zexora$alpha3&&"1".equals(System.getenv("ZEXORA_SHAPES"));
+ @Unique private boolean zexora$shapeTried;
  @Inject(method="tick",at=@At("TAIL"))
  private void zexora$capture(CallbackInfo ci){
   var client=(MinecraftClient)(Object)this;
-  if(client.world!=zexora$world||zexora$resourceEpoch!=WorldMeshPreview.resourceEpoch()){zexora$resourceEpoch=WorldMeshPreview.resourceEpoch();zexora$world=client.world;zexora$scheduled.clear();zexora$snapshots.clear();zexora$versions.clear();WorldMeshPreview.clear();}
+  if(client.world!=zexora$world||zexora$resourceEpoch!=WorldMeshPreview.resourceEpoch()){zexora$resourceEpoch=WorldMeshPreview.resourceEpoch();zexora$world=client.world;zexora$scheduled.clear();zexora$snapshots.clear();zexora$versions.clear();zexora$shapeTried=false;ShapeRegistry.reset();WorldMeshPreview.clear();}
   if(client.world==null || client.player==null || EngineRuntime.status()!=EngineRuntime.Status.PROBE_OK)return;
   if(zexora$alpha3)SectionInvalidation.bind(client.world,this::zexora$invalidate);
+  if(zexora$shapes&&!zexora$shapeTried){zexora$shapeTried=true;ShapeRegistry.ensureInstalled();}
   Alpha3WorldTest.tick(client);
   var pos=client.player.getBlockPos();
   int cx=pos.getX() & ~15, cy=pos.getY() & ~15, cz=pos.getZ() & ~15;
@@ -68,6 +73,7 @@ public abstract class ChunkProbeMixin {
    Integer retryAt=zexora$rejected.get(key);
    if(zexora$scheduled.contains(key)||(retryAt!=null&&zexora$tick<retryAt)||!client.world.getChunkManager().isChunkLoaded(bx>>4,bz>>4))continue;
    if(budget--<=0)return;
+   if(zexora$shapes){if(zexora$scheduleShape(client,key,bx,by,bz))return;continue;}
    long snapshotStart=EngineProfiler.start();
    short[] blocks=new short[4096];var palette=new BlockPalette();
    boolean eligible=true;
@@ -96,6 +102,53 @@ public abstract class ChunkProbeMixin {
    }));
    return;
   }
+ }
+ /** Returns true when a shape mesh was requested for this section; false when the section stays vanilla. */
+ @Unique private boolean zexora$scheduleShape(MinecraftClient client,GpuChunkCache.Key key,int bx,int by,int bz){
+  var registry=ShapeRegistry.installed();
+  short[] blocks=new short[4096];
+  boolean eligible=registry!=null;
+  var pos=new BlockPos.Mutable();
+  for(int z=0;z<16;z++)for(int y=0;y<16;y++)for(int x=0;x<16;x++){
+   pos.set(bx+x,by+y,bz+z);
+   var state=client.world.getBlockState(pos);
+   int raw=state.isAir()?0:Block.getRawIdFromState(state);
+   // Non-air states must have a cube model in the registry; anything else keeps the whole section vanilla.
+   if(eligible&&!state.isAir()&&!registry.isCube(raw))eligible=false;
+   blocks[x+16*(y+16*z)]=(short)raw;
+  }
+  if(!eligible){zexora$rejected.put(key,zexora$tick+REJECT_TICKS);return false;}
+  zexora$rejected.remove(key);
+  zexora$scheduled.add(key);
+  long version=++zexora$serial;zexora$versions.put(key,version);
+  short[] halo=zexora$shapeHalo(client.world,key);
+  zexora$snapshots.put(key,zexora$snapshot(client.world,key));
+  var world=client.world;
+  zexora$inFlight++;
+  CompletableFuture.supplyAsync(()->ShapeMesh.parse(NativeBridge.buildShapeMesh(blocks,halo)),zexora$workers).whenComplete((mesh,error)->client.execute(()->{
+   zexora$inFlight--;
+   if(client.world!=world||!Objects.equals(zexora$versions.get(key),version))return;
+   if(error!=null||mesh==null){
+    // Any native failure keeps this section on vanilla and retries only after the usual delay.
+    zexora$scheduled.remove(key);zexora$versions.remove(key);zexora$snapshots.remove(key);
+    zexora$rejected.put(key,zexora$tick+REJECT_TICKS);
+    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").warn("Zexora Shapes: section kept on vanilla",error);
+    return;
+   }
+   WorldMeshPreview.submitShape(world,bx,by,bz,mesh);
+  }));
+  return true;
+ }
+ /** Neighbour raw state ids for the six halo planes; 0 is air or an unloaded neighbour. Layout as shapes.rs. */
+ @Unique private static short[] zexora$shapeHalo(ClientWorld world,GpuChunkCache.Key k){
+  short[] halo=new short[1536];
+  for(int d=0;d<3;d++)for(int side=0;side<2;side++)for(int j=0;j<16;j++)for(int i=0;i<16;i++){
+   int[] p={k.x(),k.y(),k.z()};p[d]+=side==0?-1:16;p[(d+1)%3]+=i;p[(d+2)%3]+=j;
+   if(!world.getChunkManager().isChunkLoaded(p[0]>>4,p[2]>>4))continue;
+   var state=world.getBlockState(new BlockPos(p[0],p[1],p[2]));
+   halo[(2*d+side)*256+i+16*j]=(short)(state.isAir()?0:Block.getRawIdFromState(state));
+  }
+  return halo;
  }
  @Unique private void zexora$invalidate(GpuChunkCache.Key key){
   zexora$scheduled.remove(key);zexora$snapshots.remove(key);zexora$versions.remove(key);
