@@ -5,6 +5,7 @@ import net.minecraft.client.render.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.client.texture.SpriteAtlasTexture;
+import net.minecraft.block.Block;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.LightType;
@@ -31,6 +32,8 @@ public final class WorldMeshPreview {
  private static ClientWorld owner;
  private static final Set<GpuChunkCache.Key> active=new LinkedHashSet<>();
  private static final GpuChunkCache cache=new GpuChunkCache(256L*1024*1024);
+ private static final GpuChunkCache cutoutCache=new GpuChunkCache(128L*1024*1024);
+ private static boolean reportedCutout;
  private WorldMeshPreview(){}
  public static void submit(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){
   if(pending.size()<32)pending.addLast(new Pending(world,x,y,z,bytes,List.copyOf(textures),null));
@@ -42,11 +45,11 @@ public final class WorldMeshPreview {
  public static void reportProfile(){EngineProfiler.report(cache.used(),pending.size());}
  public static void invalidate(GpuChunkCache.Key key){
   pending.removeIf(p->p.x()==key.x()&&p.y()==key.y()&&p.z()==key.z());
-  active.remove(key);cache.remove(key);testCounts.remove(key);
+  active.remove(key);cache.remove(key);cutoutCache.remove(key);testCounts.remove(key);
  }
  /** True when vanilla must skip this section because the native mesh is uploaded and valid; drawClaimed then draws it in place. */
  public static boolean claim(GpuChunkCache.Key key){
-  boolean ready=active.contains(key)&&cache.contains(key);
+  boolean ready=active.contains(key);
   boolean claimed=ReplacementPolicy.permits(new ReplacementPolicy.Proof(true,ready,true,true,true,true));
   if(claimed)CLAIMS.incrementAndGet(); else if(!ready)NOT_READY.incrementAndGet();
   return claimed;
@@ -67,11 +70,12 @@ public final class WorldMeshPreview {
   * same camera-relative offset. Returns false when nothing was drawn, so the caller can draw vanilla instead.
   */
  public static boolean drawClaimed(GpuChunkCache.Key key,Matrix4f view,Matrix4f projection,float x,float y,float z){
-  var buffer=cache.get(key);if(buffer==null)return false;
+  var buffer=cache.get(key);
+  var cutout=cutoutCache.get(key);
+  if(buffer==null&&cutout==null)return false;
   var model=new Matrix4f(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
   try{
-   RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
    RenderSystem.setShaderTexture(0,SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
    // Make the block atlas the bound texture on unit 0 for this draw, so vertices never sample a white default texture.
    int atlasGl=RenderSystem.getShaderTexture(0);
@@ -79,10 +83,18 @@ public final class WorldMeshPreview {
    com.mojang.blaze3d.platform.GlStateManager._bindTexture(atlasGl);
    // Experimental culling verification: use outward-facing triangle winding.
    RenderSystem.enableCull();
-   buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+   if(buffer!=null){
+    RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+    buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+   }
+   if(cutout!=null){
+    // Cutout uses the vanilla cutout shader (alpha discard) with the lightmap, so the lightmap must be enabled first.
+    MinecraftClient.getInstance().gameRenderer.getLightmapTextureManager().enable();
+    RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_CUTOUT);
+    cutout.bind();cutout.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+   }
    NATIVE_DRAWS.incrementAndGet();
    // Print the confirmation once in every run (AutoTest and benchmark), so the benchmark can verify replacement.
-   // (Benchmark rerun: this comment only changes the engine path so the workflow triggers.)
    if(!reportedReplacementDraw){
     if("1".equals(System.getenv("ZEXORA_AUTOTEST"))){
      int error=org.lwjgl.opengl.GL11.glGetError();
@@ -101,13 +113,13 @@ public final class WorldMeshPreview {
    if(oldShader!=null)oldShader.bind();
   }
  }
- public static void clear(){pending.clear();testCounts.clear();cache.close();owner=null;active.clear();reportedDraw=false;}
+ public static void clear(){pending.clear();testCounts.clear();cache.close();cutoutCache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
-  active.removeIf(k->{if(Math.abs(k.x()-x)>64||Math.abs(k.y()-y)>32||Math.abs(k.z()-z)>64){cache.remove(k);return true;}return false;});
+  active.removeIf(k->{if(Math.abs(k.x()-x)>64||Math.abs(k.y()-y)>32||Math.abs(k.z()-z)>64){cache.remove(k);cutoutCache.remove(k);return true;}return false;});
   pending.removeIf(p->Math.abs(p.x()-x)>64||Math.abs(p.y()-y)>32||Math.abs(p.z()-z)>64);
  }
  private static void upload(Pending p){
-  if(owner!=p.world()){cache.close();active.clear();owner=p.world();}
+  if(owner!=p.world()){cache.close();cutoutCache.close();active.clear();owner=p.world();}
   var key=new GpuChunkCache.Key(p.x(),p.y(),p.z());
   if(p.shape()!=null){uploadShape(p,key);return;}
   if(p.bytes()==null||p.bytes().length<8)return;
@@ -148,23 +160,36 @@ public final class WorldMeshPreview {
   if(cache.put(key,buffer,count*28)){active.add(key);if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)count);}
   testCounts.keySet().removeIf(k->!cache.contains(k));
   // Evictions happen only on upload; do not touch every LRU entry each frame.
-  active.removeIf(k->!cache.contains(k));
+  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k));
  }
   /**
-  * Uploads a shape-mesher section. Every index becomes one vertex: position is the section origin plus the
-  * shape position, UV is the atlas UV from the registry (already absolute), and light is sampled per vertex.
-  * Only the opaque layer is drawn for now.
+  * Uploads a shape-mesher section. Opaque geometry uses the opaque vertex format with per-vertex light. Cutout
+  * geometry (leaves, grass, flowers) uses the lightmap format and the cutout shader, with biome tint from the registry.
   */
  private static void uploadShape(Pending p,GpuChunkCache.Key key){
   var m=p.shape();
+  long opaque=uploadShapeOpaque(p,m,key);
+  long cutout=uploadShapeCutout(p,m,key);
+  if(opaque>0||cutout>0){
+   active.add(key);
+   if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)(opaque+cutout));
+  }
+  if(opaque>0&&!reportedShape&&"1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+   reportedShape=true;
+   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: shape section uploaded, vertices={}",opaque);
+  }
+  testCounts.keySet().removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k));
+  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k));
+ }
+
+ private static long uploadShapeOpaque(Pending p,ShapeMesh m,GpuChunkCache.Key key){
   int n=m.indexCount(ShapeMesh.LAYER_OPAQUE);
-  if(n<=0||n%6!=0)return;
+  if(n<=0||n%6!=0)return 0;
   var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_TEXTURE_COLOR);
   long count=0;
   var du=new float[3];var dv=new float[3];var normal=new float[3];
   for(int i=0;i<n;i++){
    int v=m.index(ShapeMesh.LAYER_OPAQUE,i);
-   if(m.vertexLayer(v)!=ShapeMesh.LAYER_OPAQUE)return;
    // Vertices come four per quad in corner order 0,1,2,3, so the quad base gives the face edges.
    int base=v-(v%4), corner=v%4;
    int cu=(corner==1||corner==2)?1:0, cv=corner>=2?1:0;
@@ -179,17 +204,61 @@ public final class WorldMeshPreview {
    count++;
   }
   var built=builder.endNullable();
-  if(built==null)return;
+  if(built==null)return 0;
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
   try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
-  if(cache.put(key,buffer,count*28)){active.add(key);if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)count);}
-  if(!reportedShape && "1".equals(System.getenv("ZEXORA_AUTOTEST"))){
-   reportedShape=true;
-   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: shape section uploaded, vertices={}",count);
-  }
-  testCounts.keySet().removeIf(k->!cache.contains(k));
-  active.removeIf(k->!cache.contains(k));
+  return cache.put(key,buffer,count*28)?count:0;
  }
+
+ private static long uploadShapeCutout(Pending p,ShapeMesh m,GpuChunkCache.Key key){
+  int n=m.indexCount(ShapeMesh.LAYER_CUTOUT);
+  if(n<=0||n%6!=0)return 0;
+  var world=p.world();
+  var colors=MinecraftClient.getInstance().getBlockColors();
+  var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
+  long count=0;
+  for(int i=0;i<n;i++){
+   int v=m.index(ShapeMesh.LAYER_CUTOUT,i);
+   float lx=m.vertexFloat(v,0),ly=m.vertexFloat(v,1),lz=m.vertexFloat(v,2);
+   float nx=m.vertexFloat(v,3),ny=m.vertexFloat(v,4),nz=m.vertexFloat(v,5);
+   // The owning block lies half a step back from the face along its normal; light comes from the air in front of it.
+   var owner=new BlockPos((int)Math.floor(p.x()+lx-0.5f*nx),(int)Math.floor(p.y()+ly-0.5f*ny),(int)Math.floor(p.z()+lz-0.5f*nz));
+   var front=owner.add(Math.round(nx),Math.round(ny),Math.round(nz));
+   int r=255,g=255,b=255;
+   int tint=m.vertexTint(v);
+   if(tint!=-1){
+    // Tint word: raw state id in the high 16 bits, tint index + 1 in the low 8 bits.
+    int color=colors.getColor(Block.getStateFromRawId(tint>>>8),world,owner,(tint&0xFF)-1);
+    r=(color>>16)&255;g=(color>>8)&255;b=color&255;
+   }
+   float shade=faceShade(nx,ny,nz);
+   builder.vertex(p.x()+lx,p.y()+ly,p.z()+lz)
+     .color((int)(r*shade),(int)(g*shade),(int)(b*shade),255)
+     .texture(m.vertexFloat(v,6),m.vertexFloat(v,7))
+     .light(WorldRenderer.getLightmapCoordinates(world,front))
+     .normal(nx,ny,nz);
+   count++;
+  }
+  var built=builder.endNullable();
+  if(built==null)return 0;
+  var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
+  try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
+  if(!cutoutCache.put(key,buffer,count*36))return 0;
+  if(!reportedCutout&&"1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+   reportedCutout=true;
+   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: cutout section uploaded, vertices={}",count);
+  }
+  return count;
+ }
+
+ /** Directional shade used by vanilla block faces: top 1, bottom 0.5, north/south 0.8, east/west 0.6. */
+ private static float faceShade(float nx,float ny,float nz){
+  if(ny>0.5f)return 1f;
+  if(ny<-0.5f)return 0.5f;
+  if(Math.abs(nz)>0.5f)return 0.8f;
+  return 0.6f;
+ }
+
  public static void draw(Camera camera,Matrix4f view,Matrix4f projection){
   var world=MinecraftClient.getInstance().world;
   if(!pending.isEmpty()){var p=pending.removeFirst();if(p.world()==world){long t=EngineProfiler.start();try{upload(p);}finally{EngineProfiler.end(EngineProfiler.Stage.UPLOAD,t);}}}

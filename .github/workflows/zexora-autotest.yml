@@ -33,6 +33,11 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '1'
+          # Shape mesher with cutout (leaves, grass, flowers) and biome tint; compared with vanilla like the row above.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '2'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -43,6 +48,7 @@ jobs:
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
       ZEXORA_SHAPES: ${{ matrix.shapes || '0' }}
+      ZEXORA_SHAPES_CUTOUT: ${{ matrix.shapes == '2' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
@@ -116,7 +122,7 @@ jobs:
                       exit 1
                     fi
                   fi
-                  if [ "$ZEXORA_SHAPES" = 1 ]; then
+                  if [ "$ZEXORA_SHAPES" != 0 ]; then
                     if ! grep -q 'Zexora Shapes: registry installed' "$log"; then echo '--- shape registry was not installed ---'; grep -n 'Zexora Shapes' "$log" | head -20 || true; exit 1; fi
                     if ! grep -q 'Zexora AutoTest: shape section uploaded' "$log"; then echo '--- no shape section was uploaded ---'; grep -n 'Zexora Shapes\|Zexora AutoTest' "$log" | head -40 || true; exit 1; fi
                   fi
@@ -173,6 +179,10 @@ jobs:
         with:
           name: zexora-autotest-report-true-1-1-1
           path: cmp/shapes
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-2
+          path: cmp/cutout
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -184,17 +194,19 @@ jobs:
         run: |
           set -e
           fail=0
-          for scene in 0 1 2; do
-            v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
-            s=$(find cmp/shapes -name "world-$scene.png" | head -1)
-            if [ -z "$v" ] || [ -z "$s" ]; then echo "missing scene $scene screenshot"; exit 1; fi
-            mae=$(compare -metric MAE "$v" "$s" null: 2>&1 || true)
-            norm=$(echo "$mae" | sed -n 's/.*(\([0-9.e+-]*\)).*/\1/p')
-            if [ -z "$norm" ]; then echo "scene $scene: could not read MAE"; exit 1; fi
-            echo "scene $scene: MAE vanilla vs shapes = $mae"
-            # 0.15 of full range is far beyond timing or antialiasing noise; it only catches gross breakage.
-            if ! python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
-              echo "scene $scene differs grossly (normalized MAE $norm > 0.15)"; fail=1
-            fi
+          for row in shapes cutout; do
+            for scene in 0 1 2; do
+              v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
+              s=$(find "cmp/$row" -name "world-$scene.png" | head -1)
+              if [ -z "$v" ] || [ -z "$s" ]; then echo "missing $row scene $scene screenshot"; exit 1; fi
+              mae=$(compare -metric MAE "$v" "$s" null: 2>&1 || true)
+              norm=$(echo "$mae" | sed -n 's/.*(\([0-9.e+-]*\)).*/\1/p')
+              if [ -z "$norm" ]; then echo "$row scene $scene: could not read MAE"; exit 1; fi
+              echo "$row scene $scene: MAE vanilla vs $row = $mae"
+              # 0.15 of full range is far beyond timing or antialiasing noise; it only catches gross breakage.
+              if ! python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
+                echo "$row scene $scene differs grossly (normalized MAE $norm > 0.15)"; fail=1
+              fi
+            done
           done
           exit $fail

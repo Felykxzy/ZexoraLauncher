@@ -36,6 +36,9 @@ public final class ShapeRegistry {
  private static final int FLAG_FULL_OPAQUE = 2;
  private static final int WHITE = 0xFFFF_FFFF;
  private static final int LAYER_OPAQUE = 0;
+ private static final int LAYER_CUTOUT = 1;
+ /** Cutout blocks (leaves, grass, flowers) and tinted quads are described only when this is set. */
+ static final boolean CUTOUT = "1".equals(System.getenv("ZEXORA_SHAPES_CUTOUT"));
  /** 12 corner floats, 8 uv floats, then texture, layer, tint (u32) and cull (i32). */
  private static final int QUAD_BYTES = 12 * 4 + 8 * 4 + 4 * 4;
 
@@ -117,8 +120,16 @@ public final class ShapeRegistry {
  }
 
  private static Entry describe(BlockState state, BakedModel model, List<Identifier> textures) {
-  // Only the solid layer is handled for now; cutout, translucent and water are not described.
-  if (RenderLayers.getBlockLayer(state) != RenderLayer.getSolid()) return Entry.EMPTY;
+  // Solid is always described. Cutout is described only with ZEXORA_SHAPES_CUTOUT; translucent and water never are.
+  var renderLayer = RenderLayers.getBlockLayer(state);
+  int layer;
+  if (renderLayer == RenderLayer.getSolid()) {
+   layer = LAYER_OPAQUE;
+  } else if (CUTOUT && (renderLayer == RenderLayer.getCutout() || renderLayer == RenderLayer.getCutoutMipped())) {
+   layer = LAYER_CUTOUT;
+  } else {
+   return Entry.EMPTY;
+  }
   if (!model.getQuads(state, null, Random.create()).isEmpty()) return Entry.EMPTY;
 
   var quads = new ArrayList<byte[]>(6);
@@ -127,7 +138,7 @@ public final class ShapeRegistry {
    List<BakedQuad> faceQuads = seedStable(state, model, dir);
    if (faceQuads == null || faceQuads.size() != 1) return Entry.EMPTY;
    BakedQuad quad = faceQuads.get(0);
-   if (quad.hasTint()) return Entry.EMPTY;
+   if (quad.hasTint() && !CUTOUT) return Entry.EMPTY;
    var sprite = quad.getSprite();
    int[] data = quad.getVertexData();
    if (!CubeFaceValidation.valid(data, dir.getAxis().ordinal(),
@@ -136,7 +147,11 @@ public final class ShapeRegistry {
     return Entry.EMPTY;
    }
    int texture = indexOf(textures, sprite.getContents().getId());
-   quads.add(encodeQuad(data, dir, face, texture));
+   // Tint word: raw state id in the high 16 bits, tint index + 1 in the low 8 bits; WHITE means no tint.
+   int tint = quad.hasTint()
+     ? ((Block.getRawIdFromState(state) & 0xFFFF) << 8) | ((quad.getColorIndex() + 1) & 0xFF)
+     : WHITE;
+   quads.add(encodeQuad(data, dir, face, texture, layer, tint));
   }
 
   int flags = FLAG_FULL_CUBE | (state.isOpaqueFullCube() ? FLAG_FULL_OPAQUE : 0);
@@ -171,7 +186,7 @@ public final class ShapeRegistry {
   * The corner order is flipped when needed so that the triangles wind against the face normal,
   * as shapes.rs requires.
   */
- private static byte[] encodeQuad(int[] data, Direction dir, int cullIndex, int texture) {
+ private static byte[] encodeQuad(int[] data, Direction dir, int cullIndex, int texture, int layer, int tint) {
   float[][] p = new float[4][3];
   float[][] uv = new float[4][2];
   for (int i = 0; i < 4; i++) {
@@ -190,8 +205,8 @@ public final class ShapeRegistry {
   for (int i : order) for (int d = 0; d < 3; d++) out.putFloat(p[i][d]);
   for (int i : order) for (int d = 0; d < 2; d++) out.putFloat(uv[i][d]);
   out.putInt(texture);
-  out.putInt(LAYER_OPAQUE);
-  out.putInt(WHITE);
+  out.putInt(layer);
+  out.putInt(tint);
   out.putInt(cullIndex);
   return out.array();
  }
