@@ -150,3 +150,38 @@ jobs:
             engine/client/run/logs/
             engine/client/run/crash-reports/
           if-no-files-found: warn
+
+  # Picture check: the shape row must look like the vanilla row (same seed, same camera).
+  # Gates only on gross failure (missing terrain, wrong colours); the number is printed for review.
+  compare-screenshots:
+    needs: client-smoke
+    if: always() && needs.client-smoke.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-false-0-0-0
+          path: cmp/vanilla
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-1
+          path: cmp/shapes
+      - name: Compare vanilla and shape screenshots
+        run: |
+          set -e
+          v=$(find cmp/vanilla -name world.png | head -1)
+          s=$(find cmp/shapes -name world.png | head -1)
+          if [ -z "$v" ] || [ -z "$s" ]; then echo 'missing world.png'; exit 1; fi
+          out=$(compare -metric NCC "$v" "$s" null: 2>&1 || true)
+          echo "NCC vanilla vs shapes: $out"
+          mae=$(compare -metric MAE "$v" "$s" null: 2>&1 || true)
+          echo "MAE vanilla vs shapes: $mae"
+          norm=$(echo "$mae" | sed -n 's/.*(\([0-9.e+-]*\)).*/\1/p')
+          if [ -z "$norm" ]; then echo 'could not read MAE'; exit 1; fi
+          # 0.15 of full range is far beyond any timing or antialiasing noise; it only catches gross breakage.
+          if python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
+            echo "screenshots agree within the gross-failure limit (normalized MAE $norm)"
+          else
+            echo "screenshots differ grossly (normalized MAE $norm > 0.15)"; exit 1
+          fi
