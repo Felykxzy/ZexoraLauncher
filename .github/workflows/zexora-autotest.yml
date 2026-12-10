@@ -101,6 +101,8 @@ jobs:
               for attempt in $(seq 1 90); do
                 if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: world ready' "$log" && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
                   import -window root autotest/world.png
+                  echo "DIAG camera: $(grep -o 'Zexora AutoTest: camera fixed[^\r]*' "$log" | head -1)"
+                  echo "DIAG ready: $(grep -c 'Zexora AutoTest: world ready' "$log")"
                   if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
                   if [ "$ZEXORA_NATIVE_REPLACEMENT" = 1 ] && [ "$ZEXORA_EXPERIMENTAL" = true ]; then
                     grep -o 'bound GL texture=[0-9]* atlas GL texture=[0-9]*' "$log" | head -2 || true
