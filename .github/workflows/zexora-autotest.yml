@@ -38,6 +38,11 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '2'
+          # Everything: cutout plus translucent blocks (glass). Fluids always stay vanilla.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '3'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -48,7 +53,8 @@ jobs:
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
       ZEXORA_SHAPES: ${{ matrix.shapes && '1' || '0' }}
-      ZEXORA_SHAPES_CUTOUT: ${{ matrix.shapes == '2' && '1' || '0' }}
+      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3') && '1' || '0' }}
+      ZEXORA_SHAPES_TRANSLUCENT: ${{ matrix.shapes == '3' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
@@ -192,6 +198,10 @@ jobs:
         with:
           name: zexora-autotest-report-true-1-1-2
           path: cmp/cutout
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-3
+          path: cmp/translucent
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -203,7 +213,7 @@ jobs:
         run: |
           set -e
           fail=0
-          for row in shapes cutout; do
+          for row in shapes cutout translucent; do
             for scene in 0 1 2 3; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
               s=$(find "cmp/$row" -name "world-$scene.png" | head -1)

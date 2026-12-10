@@ -33,6 +33,9 @@ public final class WorldMeshPreview {
  private static final Set<GpuChunkCache.Key> active=new LinkedHashSet<>();
  private static final GpuChunkCache cache=new GpuChunkCache(256L*1024*1024);
  private static final GpuChunkCache cutoutCache=new GpuChunkCache(128L*1024*1024);
+ private static final GpuChunkCache translucentCache=new GpuChunkCache(128L*1024*1024);
+ /** How often each block state made a section stay vanilla (state name -> count), shown in the stats log. */
+ private static final Map<String,Long> REJECT_REASONS=new HashMap<>();
  private static boolean reportedCutout;
  private WorldMeshPreview(){}
  public static void submit(ClientWorld world,int x,int y,int z,byte[] bytes,List<Identifier> textures){
@@ -45,7 +48,7 @@ public final class WorldMeshPreview {
  public static void reportProfile(){EngineProfiler.report(cache.used(),pending.size());}
  public static void invalidate(GpuChunkCache.Key key){
   pending.removeIf(p->p.x()==key.x()&&p.y()==key.y()&&p.z()==key.z());
-  active.remove(key);cache.remove(key);cutoutCache.remove(key);testCounts.remove(key);
+  active.remove(key);cache.remove(key);cutoutCache.remove(key);translucentCache.remove(key);testCounts.remove(key);
  }
  /** True when vanilla must skip this section because the native mesh is uploaded and valid; drawClaimed then draws it in place. */
  public static boolean claim(GpuChunkCache.Key key){
@@ -63,6 +66,21 @@ public final class WorldMeshPreview {
   if(now-lastStatsMillis<10000)return;
   lastStatsMillis=now;
   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} rejectedSections={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),rejectedCount,EngineRuntime.status());
+  String reasons=rejectSummary();
+  if(!reasons.isEmpty())org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: rejects {}",reasons);
+ }
+ /** Records the block states that kept one section vanilla (one count per attempt). */
+ public static void countRejects(java.util.Set<Integer> rawIds){
+  for(int raw:rawIds){
+   String name=net.minecraft.registry.Registries.BLOCK.getId(Block.getStateFromRawId(raw).getBlock()).toString();
+   synchronized(REJECT_REASONS){REJECT_REASONS.merge(name,1L,Long::sum);}
+  }
+ }
+ private static String rejectSummary(){
+  synchronized(REJECT_REASONS){
+   return REJECT_REASONS.entrySet().stream().sorted((a,b)->Long.compare(b.getValue(),a.getValue())).limit(8)
+     .map(e->e.getKey()+"="+e.getValue()).collect(java.util.stream.Collectors.joining(", "));
+  }
  }
  private static boolean reportedReplacementDraw;
  /**
@@ -72,7 +90,9 @@ public final class WorldMeshPreview {
  public static boolean drawClaimed(GpuChunkCache.Key key,Matrix4f view,Matrix4f projection,float x,float y,float z){
   var buffer=cache.get(key);
   var cutout=cutoutCache.get(key);
-  if(buffer==null&&cutout==null)return false;
+  var translucent=translucentCache.get(key);
+  if(buffer==null&&cutout==null&&translucent==null)return false;
+  boolean blended=false;
   var model=new Matrix4f(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
   try{
@@ -87,11 +107,19 @@ public final class WorldMeshPreview {
     RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
     buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    }
-   if(cutout!=null){
-    // Cutout uses the vanilla cutout shader (alpha discard) with the lightmap, so the lightmap must be enabled first.
+   if(cutout!=null||translucent!=null){
+    // Cutout and translucent use vanilla's shaders with the lightmap, so the lightmap must be enabled first.
     MinecraftClient.getInstance().gameRenderer.getLightmapTextureManager().enable();
+   }
+   if(cutout!=null){
     RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_CUTOUT);
     cutout.bind();cutout.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+   }
+   if(translucent!=null){
+    // Drawn after cutout. Triangles are not sorted inside a section, so overlapping glass can differ from vanilla.
+    RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();blended=true;
+    RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_TRANSLUCENT);
+    translucent.bind();translucent.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    }
    NATIVE_DRAWS.incrementAndGet();
    // Print the confirmation once in every run (AutoTest and benchmark), so the benchmark can verify replacement.
@@ -109,17 +137,18 @@ public final class WorldMeshPreview {
    ReplacementPolicy.failed(e);return false;
   }finally{
    RenderSystem.enableCull();
+   if(blended)RenderSystem.disableBlend();
    VertexBuffer.unbind();RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShader(oldShader);
    if(oldShader!=null)oldShader.bind();
   }
  }
- public static void clear(){pending.clear();testCounts.clear();cache.close();cutoutCache.close();owner=null;active.clear();reportedDraw=false;}
+ public static void clear(){pending.clear();testCounts.clear();cache.close();cutoutCache.close();translucentCache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
-  active.removeIf(k->{if(Math.abs(k.x()-x)>64||Math.abs(k.y()-y)>32||Math.abs(k.z()-z)>64){cache.remove(k);cutoutCache.remove(k);return true;}return false;});
+  active.removeIf(k->{if(Math.abs(k.x()-x)>64||Math.abs(k.y()-y)>32||Math.abs(k.z()-z)>64){cache.remove(k);cutoutCache.remove(k);translucentCache.remove(k);return true;}return false;});
   pending.removeIf(p->Math.abs(p.x()-x)>64||Math.abs(p.y()-y)>32||Math.abs(p.z()-z)>64);
  }
  private static void upload(Pending p){
-  if(owner!=p.world()){cache.close();cutoutCache.close();active.clear();owner=p.world();}
+  if(owner!=p.world()){cache.close();cutoutCache.close();translucentCache.close();active.clear();owner=p.world();}
   var key=new GpuChunkCache.Key(p.x(),p.y(),p.z());
   if(p.shape()!=null){uploadShape(p,key);return;}
   if(p.bytes()==null||p.bytes().length<8)return;
@@ -160,7 +189,7 @@ public final class WorldMeshPreview {
   if(cache.put(key,buffer,count*28)){active.add(key);if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)count);}
   testCounts.keySet().removeIf(k->!cache.contains(k));
   // Evictions happen only on upload; do not touch every LRU entry each frame.
-  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k));
+  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k));
  }
   /**
   * Uploads a shape-mesher section. Opaque geometry uses the opaque vertex format with per-vertex light. Cutout
@@ -169,17 +198,18 @@ public final class WorldMeshPreview {
  private static void uploadShape(Pending p,GpuChunkCache.Key key){
   var m=p.shape();
   long opaque=uploadShapeOpaque(p,m,key);
-  long cutout=uploadShapeCutout(p,m,key);
-  if(opaque>0||cutout>0){
+  long cutout=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_CUTOUT,cutoutCache);
+  long translucent=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_TRANSLUCENT,translucentCache);
+  if(opaque>0||cutout>0||translucent>0){
    active.add(key);
-   if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)(opaque+cutout));
+   if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)(opaque+cutout+translucent));
   }
   if(opaque>0&&!reportedShape&&"1".equals(System.getenv("ZEXORA_AUTOTEST"))){
    reportedShape=true;
    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: shape section uploaded, vertices={}",opaque);
   }
-  testCounts.keySet().removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k));
-  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k));
+  testCounts.keySet().removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k));
+  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k));
  }
 
  private static long uploadShapeOpaque(Pending p,ShapeMesh m,GpuChunkCache.Key key){
@@ -210,15 +240,15 @@ public final class WorldMeshPreview {
   return cache.put(key,buffer,count*28)?count:0;
  }
 
- private static long uploadShapeCutout(Pending p,ShapeMesh m,GpuChunkCache.Key key){
-  int n=m.indexCount(ShapeMesh.LAYER_CUTOUT);
+ private static long uploadShapeLayer(Pending p,ShapeMesh m,GpuChunkCache.Key key,int layer,GpuChunkCache target){
+  int n=m.indexCount(layer);
   if(n<=0||n%6!=0)return 0;
   var world=p.world();
   var colors=MinecraftClient.getInstance().getBlockColors();
   var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
   long count=0;
   for(int i=0;i<n;i++){
-   int v=m.index(ShapeMesh.LAYER_CUTOUT,i);
+   int v=m.index(layer,i);
    float lx=m.vertexFloat(v,0),ly=m.vertexFloat(v,1),lz=m.vertexFloat(v,2);
    float nx=m.vertexFloat(v,3),ny=m.vertexFloat(v,4),nz=m.vertexFloat(v,5);
    // The owning block lies half a step back from the face along its normal; light comes from the air in front of it.
@@ -243,8 +273,8 @@ public final class WorldMeshPreview {
   if(built==null)return 0;
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
   try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
-  if(!cutoutCache.put(key,buffer,count*36))return 0;
-  if(!reportedCutout&&"1".equals(System.getenv("ZEXORA_AUTOTEST"))){
+  if(!target.put(key,buffer,count*36))return 0;
+  if(layer==ShapeMesh.LAYER_CUTOUT&&!reportedCutout&&"1".equals(System.getenv("ZEXORA_AUTOTEST"))){
    reportedCutout=true;
    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: cutout section uploaded, vertices={}",count);
   }

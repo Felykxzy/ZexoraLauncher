@@ -23,9 +23,9 @@ import java.util.List;
  * Builds the Rust shape registry (see engine/src/shapes.rs, encode format of encode_registry)
  * from the game's baked models.
  *
- * Only opaque, solid-layer full cubes whose six faces are single untinted quads with
- * validated atlas UVs are described. Every other state gets an empty model, which makes the
- * native mesher refuse the section, so that section stays on the vanilla path.
+ * Solid, cutout and (with ZEXORA_SHAPES_TRANSLUCENT) translucent block models are described quad by quad.
+ * Full cubes also get the cube flag, which lets neighbours hide their shared faces. States without any quads
+ * (fluids, block entities) are not described, so a section containing one stays on the vanilla path.
  */
 public final class ShapeRegistry {
  /** Cull index order must match FACES in shapes.rs: +X, -X, +Y, -Y, +Z, -Z. */
@@ -37,13 +37,18 @@ public final class ShapeRegistry {
  private static final int WHITE = 0xFFFF_FFFF;
  private static final int LAYER_OPAQUE = 0;
  private static final int LAYER_CUTOUT = 1;
+ private static final int LAYER_TRANSLUCENT = 2;
  /** Cutout blocks (leaves, grass, flowers) and tinted quads are described only when this is set. */
  static final boolean CUTOUT = "1".equals(System.getenv("ZEXORA_SHAPES_CUTOUT"));
+ /** Translucent blocks (glass) are described only when this is set. Fluids are never described. */
+ static final boolean TRANSLUCENT = "1".equals(System.getenv("ZEXORA_SHAPES_TRANSLUCENT"));
  /** 12 corner floats, 8 uv floats, then texture, layer, tint (u32) and cull (i32). */
  private static final int QUAD_BYTES = 12 * 4 + 8 * 4 + 4 * 4;
 
- public record Built(byte[] table, List<Identifier> textures, BitSet cubeIds, int totalStates) {
+ public record Built(byte[] table, List<Identifier> textures, BitSet cubeIds, BitSet drawableIds, int totalStates) {
   public boolean isCube(int id) { return id > 0 && cubeIds.get(id); }
+  /** True when the state has at least one described quad, so the native mesher can draw it. */
+  public boolean isDrawable(int id) { return id > 0 && drawableIds.get(id); }
  }
 
  private record Entry(int flags, List<byte[]> quads) {
@@ -94,6 +99,7 @@ public final class ShapeRegistry {
   int size = Block.STATE_IDS.size();
   var encoded = new ArrayList<Entry>(size);
   var cubeIds = new BitSet(size);
+  var drawableIds = new BitSet(size);
   for (int id = 0; id < size; id++) {
    BlockState state = Block.STATE_IDS.get(id);
    Entry entry = Entry.EMPTY;
@@ -104,6 +110,7 @@ public final class ShapeRegistry {
     entry = describe(state, renderer.getModel(state), textures);
    }
    if ((entry.flags() & FLAG_FULL_CUBE) != 0) cubeIds.set(id);
+   if (!entry.quads().isEmpty()) drawableIds.set(id);
    encoded.add(entry);
   }
 
@@ -116,47 +123,85 @@ public final class ShapeRegistry {
    out.putInt(e.quads().size());
    for (byte[] q : e.quads()) out.put(q);
   }
-  return new Built(out.array(), List.copyOf(textures), cubeIds, size);
+  return new Built(out.array(), List.copyOf(textures), cubeIds, drawableIds, size);
  }
 
  private static Entry describe(BlockState state, BakedModel model, List<Identifier> textures) {
-  // Solid is always described. Cutout is described only with ZEXORA_SHAPES_CUTOUT; translucent and water never are.
   var renderLayer = RenderLayers.getBlockLayer(state);
   int layer;
   if (renderLayer == RenderLayer.getSolid()) {
    layer = LAYER_OPAQUE;
   } else if (CUTOUT && (renderLayer == RenderLayer.getCutout() || renderLayer == RenderLayer.getCutoutMipped())) {
    layer = LAYER_CUTOUT;
+  } else if (TRANSLUCENT && renderLayer == RenderLayer.getTranslucent()) {
+   layer = LAYER_TRANSLUCENT;
   } else {
    return Entry.EMPTY;
   }
-  if (!model.getQuads(state, null, Random.create()).isEmpty()) return Entry.EMPTY;
+  Entry cube = describeCube(state, model, textures, layer);
+  return cube != null ? cube : describeGeneral(state, model, textures, layer);
+ }
 
+ /** A full block with exactly one quad per face. Only these mark the block as a culling cube. Null if not one. */
+ private static Entry describeCube(BlockState state, BakedModel model, List<Identifier> textures, int layer) {
+  if (!model.getQuads(state, null, Random.create()).isEmpty()) return null;
   var quads = new ArrayList<byte[]>(6);
   for (int face = 0; face < 6; face++) {
    Direction dir = FACE_ORDER[face];
    List<BakedQuad> faceQuads = seedStable(state, model, dir);
-   if (faceQuads == null || faceQuads.size() != 1) return Entry.EMPTY;
+   if (faceQuads == null || faceQuads.size() != 1) return null;
    BakedQuad quad = faceQuads.get(0);
-   if (quad.hasTint() && !CUTOUT) return Entry.EMPTY;
+   if (quad.hasTint() && !CUTOUT) return null;
    var sprite = quad.getSprite();
-   int[] data = quad.getVertexData();
-   if (!CubeFaceValidation.valid(data, dir.getAxis().ordinal(),
+   if (!CubeFaceValidation.valid(quad.getVertexData(), dir.getAxis().ordinal(),
      dir.getDirection() == Direction.AxisDirection.POSITIVE,
      sprite.getMinU(), sprite.getMaxU(), sprite.getMinV(), sprite.getMaxV())) {
-    return Entry.EMPTY;
+    return null;
    }
-   int texture = indexOf(textures, sprite.getContents().getId());
-   // Tint word: raw state id in the high 16 bits, tint index + 1 in the low 8 bits; WHITE means no tint.
-   // Only tint index 0 is used for now (leaves and grass). Blocks with a second tint layer need the real index.
-   int tint = quad.hasTint()
-     ? ((Block.getRawIdFromState(state) & 0xFFFF) << 8) | 1
-     : WHITE;
-   quads.add(encodeQuad(data, dir, face, texture, layer, tint));
+   quads.add(encodeQuad(quad.getVertexData(), dir, face,
+     indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad)));
   }
-
   int flags = FLAG_FULL_CUBE | (state.isOpaqueFullCube() ? FLAG_FULL_OPAQUE : 0);
   return new Entry(flags, quads);
+ }
+
+ /**
+  * Any other model (stairs, slabs, fences, cross plants, glass panes...): every quad is kept. A quad from a face
+  * list is culled by the neighbour on that face; the rest are never culled. Such a block is not a culling cube.
+  */
+ private static Entry describeGeneral(BlockState state, BakedModel model, List<Identifier> textures, int layer) {
+  var quads = new ArrayList<byte[]>();
+  for (BakedQuad quad : quadsFor(state, model, null)) {
+   if (!addGeneralQuad(quads, state, quad, textures, layer, -1)) return Entry.EMPTY;
+  }
+  for (int face = 0; face < 6; face++) {
+   for (BakedQuad quad : quadsFor(state, model, FACE_ORDER[face])) {
+    if (!addGeneralQuad(quads, state, quad, textures, layer, face)) return Entry.EMPTY;
+   }
+  }
+  return quads.isEmpty() ? Entry.EMPTY : new Entry(0, quads);
+ }
+
+ private static boolean addGeneralQuad(List<byte[]> quads, BlockState state, BakedQuad quad,
+   List<Identifier> textures, int layer, int cull) {
+  if (quad.hasTint() && !CUTOUT) return false;
+  var sprite = quad.getSprite();
+  // The winding follows the quad's own face direction, as encodeQuad expects.
+  quads.add(encodeQuad(quad.getVertexData(), quad.getFace(), cull,
+    indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad)));
+  return true;
+ }
+
+ private static List<BakedQuad> quadsFor(BlockState state, BakedModel model, Direction dir) {
+  var random = Random.create();
+  random.setSeed(state.getRenderingSeed(BlockPos.ORIGIN));
+  return model.getQuads(state, dir, random);
+ }
+
+ /** Tint word: raw state id in the high 16 bits, tint index + 1 in the low 8 bits; WHITE means no tint. */
+ private static int tintWord(BlockState state, BakedQuad quad) {
+  // Only tint index 0 is used for now (leaves, grass). Blocks with a second tint layer need the real index.
+  return quad.hasTint() ? ((Block.getRawIdFromState(state) & 0xFFFF) << 8) | 1 : WHITE;
  }
 
  /** Returns the face quads only if two different random seeds give the same single quad sprite. */

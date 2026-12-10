@@ -107,17 +107,21 @@ public abstract class ChunkProbeMixin {
  @Unique private boolean zexora$scheduleShape(MinecraftClient client,GpuChunkCache.Key key,int bx,int by,int bz){
   var registry=ShapeRegistry.installed();
   short[] blocks=new short[4096];
-  boolean eligible=registry!=null;
   var pos=new BlockPos.Mutable();
+  var undrawable=new java.util.HashSet<Integer>();
   for(int z=0;z<16;z++)for(int y=0;y<16;y++)for(int x=0;x<16;x++){
    pos.set(bx+x,by+y,bz+z);
    var state=client.world.getBlockState(pos);
    int raw=state.isAir()?0:Block.getRawIdFromState(state);
-   // Non-air states must have a cube model in the registry; anything else keeps the whole section vanilla.
-   if(eligible&&!state.isAir()&&!registry.isCube(raw))eligible=false;
+   // Non-air states need quads in the registry; any other state (fluid, block entity...) keeps the section vanilla.
+   if(registry!=null&&!state.isAir()&&!registry.isDrawable(raw))undrawable.add(raw);
    blocks[x+16*(y+16*z)]=(short)raw;
   }
-  if(!eligible){zexora$rejected.put(key,zexora$tick+REJECT_TICKS);return false;}
+  boolean eligible=registry!=null&&undrawable.isEmpty();
+  if(!eligible){
+   WorldMeshPreview.countRejects(undrawable);
+   zexora$rejected.put(key,zexora$tick+REJECT_TICKS);return false;
+  }
   zexora$rejected.remove(key);
   zexora$scheduled.add(key);
   long version=++zexora$serial;zexora$versions.put(key,version);
