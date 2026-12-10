@@ -49,6 +49,9 @@ public final class AutoTest {
             // AutoTest screenshot readiness: no loading screen and nearby chunks loaded for 30 s.
             boolean readyLogged = false;
             int readySince = -1;
+            // The comparison picture is taken by the game itself, 5 s after the world is ready.
+            int shotAt = -1;
+            boolean shotDone = false;
             while (true) {
                 try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
                 seconds++;
@@ -83,11 +86,16 @@ public final class AutoTest {
                                 near &= mc.world.getChunkManager().isChunkLoaded((at.getX() >> 4) + dx, (at.getZ() >> 4) + dz);
                         if (near) {
                             readyLogged = true;
+                            shotAt = seconds + 5;
                             LOG.info("Zexora AutoTest: world ready");
                         }
                     }
                 } else if (!BENCH) {
                     readySince = -1;
+                }
+                if (shotAt > 0 && !shotDone && seconds >= shotAt && mc.world != null && mc.currentScreen == null) {
+                    shotDone = true;
+                    mc.execute(() -> saveComparisonShot(mc));
                 }
                 if (seconds % 10 != 0) continue;
                 Screen screen = mc.currentScreen;
@@ -131,6 +139,24 @@ public final class AutoTest {
         client.player.setPitch(0f);
         client.options.hudHidden = true;
         LOG.info("Zexora AutoTest: camera fixed at -9.5,{},5.5 yaw=0 pitch=0 hud=hidden", surface[0]);
+    }
+
+    /**
+     * Writes the game's own framebuffer to ZEXORA_SHOT_PATH. No window chrome, no X capture timing. The log line
+     * records the camera and HUD state, so a picture mismatch can be explained from the log.
+     */
+    private static void saveComparisonShot(MinecraftClient client) {
+        String path = System.getenv("ZEXORA_SHOT_PATH");
+        if (path == null || path.isEmpty() || client.player == null) return;
+        LOG.info("Zexora AutoTest: camera at shot pos={},{},{} yaw={} pitch={} hud={}",
+                client.player.getX(), client.player.getY(), client.player.getZ(),
+                client.player.getYaw(), client.player.getPitch(), client.options.hudHidden);
+        try (var image = net.minecraft.client.util.ScreenshotRecorder.takeScreenshot(client.getFramebuffer())) {
+            image.writeTo(java.nio.file.Path.of(path));
+            LOG.info("Zexora AutoTest: comparison shot saved {}x{}", image.getWidth(), image.getHeight());
+        } catch (java.io.IOException e) {
+            LOG.warn("Zexora AutoTest: comparison shot failed", e);
+        }
     }
 
     /** Called every frame a screen is rendered. */
