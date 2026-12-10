@@ -168,7 +168,12 @@ jobs:
           name: zexora-autotest-report-true-1-1-1
           path: cmp/shapes
       - name: Install ImageMagick
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y imagemagick && break
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+          done
+          command -v compare
       - name: Compare vanilla and shape screenshots
         run: |
           set -e
