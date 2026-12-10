@@ -4,6 +4,7 @@ public final class NativeBridge {
  public static native byte[] buildMesh(short[] blocks);
  public static native byte[] buildMeshWithNeighbors(short[] blocks, short[] neighbors);
  public static native byte[] buildShapeMesh(short[] blocks, short[] halo);
+ public static native boolean setShapeRegistry(byte[] table);
  public static native int meshIndexCount(short[] blocks);
  public static native int gpuAdapterCount();
  public static native int gpuPipelineProbe();

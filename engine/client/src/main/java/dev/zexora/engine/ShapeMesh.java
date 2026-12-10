@@ -6,11 +6,11 @@ import java.nio.ByteOrder;
 /**
  * Output of NativeBridge.buildShapeMesh. The binary layout is defined in engine/src/shapes.rs (to_bytes / from_bytes):
  * little-endian u32 vertex count, u32 index counts for the opaque, cutout and translucent layers,
- * then 40-byte vertices (position x3, normal x3, uv x2 as floats, texture u32, layer u32), then all indices.
+ * then 44-byte vertices (position x3, normal x3, uv x2 as floats, texture u32, layer u32, tint u32), then all indices.
  */
 public final class ShapeMesh {
  public static final int LAYER_OPAQUE = 0, LAYER_CUTOUT = 1, LAYER_TRANSLUCENT = 2, LAYER_COUNT = 3;
- private static final int HEADER = 16, VERTEX = 40;
+ private static final int HEADER = 16, VERTEX = 44;
 
  private final ByteBuffer data;
  private final int vertexCount;
@@ -42,6 +42,7 @@ public final class ShapeMesh {
  public float vertexFloat(int vertex, int field) { return data.getFloat(HEADER + vertex * VERTEX + 4 * field); }
  public int vertexTexture(int vertex) { return data.getInt(HEADER + vertex * VERTEX + 32); }
  public int vertexLayer(int vertex) { return data.getInt(HEADER + vertex * VERTEX + 36); }
+ public int vertexTint(int vertex) { return data.getInt(HEADER + vertex * VERTEX + 40); }
 
  /** Index number {@code i} of the given layer, already offset to the start of that layer's indices. */
  public int index(int layer, int i) {

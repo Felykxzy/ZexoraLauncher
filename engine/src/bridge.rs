@@ -115,7 +115,21 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildMeshWithNeighbor
  })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
 
-/// Shape-aware mesh (see shapes.rs): blocks use the shape material encoding, halo is the six neighbour planes.
+/// Block models for the shape mesher, installed once by Java (see shapes.rs for the table format).
+/// Until one is installed, buildShapeMesh returns null and Java keeps the vanilla path.
+static SHAPE_REGISTRY: std::sync::RwLock<Option<crate::shapes::Registry>> = std::sync::RwLock::new(None);
+
+#[no_mangle]
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_setShapeRegistry(env:JNIEnv,_class:JClass,table:jni::objects::JByteArray)->jni::sys::jboolean {
+ std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+  let bytes=env.convert_byte_array(&table).ok()?;
+  let registry=crate::shapes::parse_registry(&bytes).ok()?;
+  *SHAPE_REGISTRY.write().ok()?=Some(registry);
+  Some(1)
+ })).ok().flatten().unwrap_or(0)
+}
+
+/// Shape-aware mesh (see shapes.rs). Blocks hold block state ids, halo the six neighbour planes.
 #[no_mangle]
 pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildShapeMesh(env:JNIEnv,_class:JClass,blocks:JShortArray,halo:JShortArray)->jni::sys::jbyteArray {
  std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -126,7 +140,11 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildShapeMesh(env:JN
   if env.get_array_length(&halo).ok()? as usize != planes{return None;}
   let mut neighbors=vec![0i16;planes];
   env.get_short_array_region(&halo,0,&mut neighbors).ok()?;
-  let mesh=crate::shapes::mesh_shapes(&data.map(|v|v as u16),&neighbors.iter().map(|&v|v as u16).collect::<Vec<_>>()).ok()?;
+  let guard=SHAPE_REGISTRY.read().ok()?;
+  let registry=guard.as_ref()?;
+  let blocks16:Vec<u16>=data.iter().map(|&v|v as u16).collect();
+  let halo16:Vec<u16>=neighbors.iter().map(|&v|v as u16).collect();
+  let mesh=crate::shapes::mesh_shapes(&blocks16,&halo16,registry).ok()?;
   env.byte_array_from_slice(&crate::shapes::to_bytes(&mesh)).ok().map(|a|a.into_raw())
  })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
