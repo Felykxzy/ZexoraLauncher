@@ -46,6 +46,9 @@ public final class AutoTest {
             int seconds = 0;
             int worldSince = -1;
             boolean benchStarted = false;
+            // AutoTest screenshot readiness: no loading screen and nearby chunks loaded for 30 s.
+            boolean readyLogged = false;
+            int readySince = -1;
             while (true) {
                 try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
                 seconds++;
@@ -66,6 +69,23 @@ public final class AutoTest {
                             } else Benchmark.start(mc, BENCH_LABEL);
                         });
                     }
+                }
+                if (!BENCH && !readyLogged && mc.world != null && mc.player != null
+                        && mc.currentScreen == null && mc.getOverlay() == null) {
+                    if (readySince < 0) readySince = seconds;
+                    else if (seconds - readySince >= 30) {
+                        var at = mc.player.getBlockPos();
+                        boolean near = true;
+                        for (int dx = -2; dx <= 2; dx++)
+                            for (int dz = -2; dz <= 2; dz++)
+                                near &= mc.world.getChunkManager().isChunkLoaded((at.getX() >> 4) + dx, (at.getZ() >> 4) + dz);
+                        if (near) {
+                            readyLogged = true;
+                            LOG.info("Zexora AutoTest: world ready");
+                        }
+                    }
+                } else if (!BENCH) {
+                    readySince = -1;
                 }
                 if (seconds % 10 != 0) continue;
                 Screen screen = mc.currentScreen;
