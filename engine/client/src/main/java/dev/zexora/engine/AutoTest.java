@@ -52,6 +52,10 @@ public final class AutoTest {
             // The comparison picture is taken by the game itself, 5 s after the world is ready.
             int shotAt = -1;
             boolean shotDone = false;
+            // Alpha3WorldTest teleports the player to its test area and switches to spectator, so the camera is
+            // placed again after those checks, then the picture is taken 5 s later.
+            int placeAt = -1;
+            boolean placedAgain = false;
             while (true) {
                 try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
                 seconds++;
@@ -86,12 +90,17 @@ public final class AutoTest {
                                 near &= mc.world.getChunkManager().isChunkLoaded((at.getX() >> 4) + dx, (at.getZ() >> 4) + dz);
                         if (near) {
                             readyLogged = true;
-                            shotAt = seconds + 5;
+                            placeAt = seconds + 3;
+                            shotAt = seconds + 8;
                             LOG.info("Zexora AutoTest: world ready");
                         }
                     }
                 } else if (!BENCH) {
                     readySince = -1;
+                }
+                if (placeAt > 0 && !placedAgain && seconds >= placeAt && mc.world != null && mc.currentScreen == null) {
+                    placedAgain = true;
+                    mc.execute(() -> placeForComparison(mc));
                 }
                 if (shotAt > 0 && !shotDone && seconds >= shotAt && mc.world != null && mc.currentScreen == null) {
                     shotDone = true;
@@ -134,6 +143,8 @@ public final class AutoTest {
             // The teleport packet carries the server's rotation, so set it here, or the client keeps the old view.
             player.setYaw(0f);
             player.setPitch(0f);
+            // Survival, as in the vanilla row: the Alpha3 checks leave the player in spectator mode.
+            player.changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
             player.requestTeleport(-9.5, surface[0], 5.5);
         }).join();
         client.player.setPosition(-9.5, surface[0], 5.5);
