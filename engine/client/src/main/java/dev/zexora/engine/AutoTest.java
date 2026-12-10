@@ -139,34 +139,59 @@ public final class AutoTest {
             {-9.5, 5.5, 0, 0},
             {15.5, 15.5, 90, 10},
             {-20.5, -10.5, 270, -30},
+            // Scene 3 is not fixed: it looks at the first leaves block found in the loaded area (see placeForComparison).
+            {0, 0, 180, -15},
     };
+    static final int LEAVES_SCENE = 3;
 
     /** Places the player for one comparison scene: the ground of its column, fixed rotation, survival, no HUD. */
     private static void placeForComparison(MinecraftClient client, int scene) {
         if (client.player == null || client.getServer() == null) return;
         var server = client.getServer();
         var uuid = client.player.getUuid();
-        double x = SCENES[scene][0], z = SCENES[scene][1];
-        float yaw = (float) SCENES[scene][2], pitch = (float) SCENES[scene][3];
         var surface = new double[1];
+        var target = SCENES[scene].clone();
         server.submit(() -> {
             var player = server.getPlayerManager().getPlayer(uuid);
             if (player == null) throw new IllegalStateException("AutoTest player missing");
-            surface[0] = player.getServerWorld().getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
-                    (int) Math.floor(x), (int) Math.floor(z));
+            var world = player.getServerWorld();
+            if (scene == LEAVES_SCENE) {
+                // Look at the first leaves block in the loaded area, from 6 blocks north of it (yaw 180 faces -Z).
+                net.minecraft.util.math.BlockPos hit = null;
+                search:
+                for (int y = 60; y <= 120; y++)
+                    for (int bx = -40; bx <= 30; bx++)
+                        for (int bz = -40; bz <= 30; bz++) {
+                            var pos = new net.minecraft.util.math.BlockPos(bx, y, bz);
+                            if (world.getBlockState(pos).isIn(net.minecraft.registry.tag.BlockTags.LEAVES)) {
+                                hit = pos;
+                                break search;
+                            }
+                        }
+                if (hit == null) {
+                    LOG.warn("Zexora AutoTest: no leaves found for the leaves scene, using the spawn view");
+                } else {
+                    target[0] = hit.getX() + 0.5;
+                    target[1] = hit.getZ() + 6.5;
+                    LOG.info("Zexora AutoTest: leaves scene target block={},{},{}", hit.getX(), hit.getY(), hit.getZ());
+                }
+            }
+            surface[0] = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
+                    (int) Math.floor(target[0]), (int) Math.floor(target[1]));
             // The teleport packet carries the server's rotation, so set it here, or the client keeps the old view.
-            player.setYaw(yaw);
-            player.setPitch(pitch);
+            player.setYaw((float) target[2]);
+            player.setPitch((float) target[3]);
             // Survival, as in the vanilla row: the Alpha3 checks leave the player in spectator mode.
             player.changeGameMode(net.minecraft.world.GameMode.SURVIVAL);
-            player.requestTeleport(x, surface[0], z);
+            player.requestTeleport(target[0], surface[0], target[1]);
         }).join();
-        client.player.setPosition(x, surface[0], z);
+        client.player.setPosition(target[0], surface[0], target[1]);
         client.player.setVelocity(0, 0, 0);
-        client.player.setYaw(yaw);
-        client.player.setPitch(pitch);
+        client.player.setYaw((float) target[2]);
+        client.player.setPitch((float) target[3]);
         client.options.hudHidden = true;
-        LOG.info("Zexora AutoTest: camera scene={} at {},{},{} yaw={} pitch={} hud=hidden", scene, x, surface[0], z, yaw, pitch);
+        LOG.info("Zexora AutoTest: camera scene={} at {},{},{} yaw={} pitch={} hud=hidden", scene,
+                target[0], surface[0], target[1], target[2], target[3]);
     }
 
     /**

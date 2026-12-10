@@ -106,8 +106,8 @@ jobs:
               import -window root autotest/minecraft.png
               # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
               for attempt in $(seq 1 90); do
-                if grep -q 'joined the game' "$log" && [ "$(grep -c 'Zexora AutoTest: comparison shot saved' "$log")" -ge 3 ] && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
-                  for scene in 0 1 2; do
+                if grep -q 'joined the game' "$log" && [ "$(grep -c 'Zexora AutoTest: comparison shot saved' "$log")" -ge 4 ] && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
+                  for scene in 0 1 2 3; do
                     if [ ! -s "autotest/world-$scene.png" ]; then echo "game did not save comparison shot $scene"; exit 1; fi
                   done
                   echo "DIAG shot: $(grep -o 'Zexora AutoTest: camera at shot[^\r]*' "$log" | head -1)"
@@ -195,7 +195,7 @@ jobs:
           set -e
           fail=0
           for row in shapes cutout; do
-            for scene in 0 1 2; do
+            for scene in 0 1 2 3; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
               s=$(find "cmp/$row" -name "world-$scene.png" | head -1)
               if [ -z "$v" ] || [ -z "$s" ]; then echo "missing $row scene $scene screenshot"; exit 1; fi
