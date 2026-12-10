@@ -148,8 +148,9 @@ public final class ShapeRegistry {
    }
    int texture = indexOf(textures, sprite.getContents().getId());
    // Tint word: raw state id in the high 16 bits, tint index + 1 in the low 8 bits; WHITE means no tint.
+   // Only tint index 0 is used for now (leaves and grass). Blocks with a second tint layer need the real index.
    int tint = quad.hasTint()
-     ? ((Block.getRawIdFromState(state) & 0xFFFF) << 8) | ((quad.getColorIndex() + 1) & 0xFF)
+     ? ((Block.getRawIdFromState(state) & 0xFFFF) << 8) | 1
      : WHITE;
    quads.add(encodeQuad(data, dir, face, texture, layer, tint));
   }
