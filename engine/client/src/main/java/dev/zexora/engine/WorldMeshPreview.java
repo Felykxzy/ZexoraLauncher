@@ -20,6 +20,7 @@ public final class WorldMeshPreview {
  private static volatile long resourceEpoch;
  public static long resourceEpoch(){return resourceEpoch;}
  public static volatile int rejectedCount;
+ private static final boolean NO_PREVIEW="0".equals(System.getenv("ZEXORA_BENCH_PREVIEW"));
  public static void resourcesChanged(){resourceEpoch++;clear();}
  public static int testVertexCount(GpuChunkCache.Key key){return cache.contains(key)?testCounts.getOrDefault(key,-1):0;}
  private static final Map<GpuChunkCache.Key,Integer> testCounts=new HashMap<>();
@@ -149,6 +150,8 @@ public final class WorldMeshPreview {
   if(owner!=world){clear();return;}
   // Replacement mode draws claimed sections inside vanilla's terrain pass (drawClaimed), never as an overlay.
   if(ReplacementPolicy.requested())return;
+  // Benchmark "probe" mode: scan and mesh run, but nothing is drawn for comparison with vanilla.
+  if(NO_PREVIEW){EngineProfiler.report(cache.used(),pending.size());return;}
   long drawStart=EngineProfiler.start();
   var pos=camera.getPos();
   frustum.set(clipMatrix.set(projection).mul(view),false);
