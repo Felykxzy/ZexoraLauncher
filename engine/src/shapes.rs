@@ -152,6 +152,70 @@ fn emit_cross(mesh: &mut MeshV2, m: u16, origin: [f32; 3]) {
     }
 }
 
+/// Binary layout for the JNI boundary, all little-endian:
+/// u32 vertex count, then u32 index counts for the opaque, cutout and translucent layers,
+/// then the vertices (10 values of 4 bytes: position x3, normal x3, uv x2, texture, layer),
+/// then the indices of all layers in that order.
+pub const HEADER_BYTES: usize = 16;
+pub const VERTEX_BYTES: usize = 40;
+
+pub fn to_bytes(mesh: &MeshV2) -> Vec<u8> {
+    let mut out = Vec::with_capacity(HEADER_BYTES + mesh.vertices.len() * VERTEX_BYTES + mesh.index_count() * 4);
+    out.extend((mesh.vertices.len() as u32).to_le_bytes());
+    for layer in &mesh.indices {
+        out.extend((layer.len() as u32).to_le_bytes());
+    }
+    for v in &mesh.vertices {
+        for f in v.position.into_iter().chain(v.normal).chain(v.uv) {
+            out.extend(f.to_le_bytes());
+        }
+        out.extend(v.texture.to_le_bytes());
+        out.extend(v.layer.to_le_bytes());
+    }
+    for layer in &mesh.indices {
+        for i in layer {
+            out.extend(i.to_le_bytes());
+        }
+    }
+    out
+}
+
+pub fn from_bytes(bytes: &[u8]) -> Result<MeshV2, &'static str> {
+    let word = |at: usize| -> Result<[u8; 4], &'static str> {
+        bytes.get(at..at + 4).map(|w| w.try_into().unwrap()).ok_or("truncated mesh")
+    };
+    let vertex_count = u32::from_le_bytes(word(0)?) as usize;
+    let mut counts = [0usize; LAYER_COUNT];
+    for (i, c) in counts.iter_mut().enumerate() {
+        *c = u32::from_le_bytes(word(4 + 4 * i)?) as usize;
+    }
+    let vertices_at = HEADER_BYTES;
+    let indices_at = vertices_at + vertex_count * VERTEX_BYTES;
+    if bytes.len() != indices_at + counts.iter().sum::<usize>() * 4 {
+        return Err("mesh size does not match its header");
+    }
+    let mut mesh = MeshV2::default();
+    for k in 0..vertex_count {
+        let at = vertices_at + k * VERTEX_BYTES;
+        let f = |j: usize| -> Result<f32, &'static str> { Ok(f32::from_le_bytes(word(at + 4 * j)?)) };
+        mesh.vertices.push(VertexV2 {
+            position: [f(0)?, f(1)?, f(2)?],
+            normal: [f(3)?, f(4)?, f(5)?],
+            uv: [f(6)?, f(7)?],
+            texture: u32::from_le_bytes(word(at + 32)?),
+            layer: u32::from_le_bytes(word(at + 36)?),
+        });
+    }
+    let mut at = indices_at;
+    for (layer, count) in counts.iter().enumerate() {
+        for _ in 0..*count {
+            mesh.indices[layer].push(u32::from_le_bytes(word(at)?));
+            at += 4;
+        }
+    }
+    Ok(mesh)
+}
+
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -313,5 +377,21 @@ mod tests {
     fn invalid_sizes_are_rejected() {
         assert!(mesh_shapes(&[], &no_halo()).is_err());
         assert!(mesh_shapes(&blocks(), &[]).is_err());
+    }
+
+    #[test]
+    fn byte_format_round_trips_every_layer() {
+        let mut b = blocks();
+        b[idx(4, 4, 4)] = stone();
+        b[idx(5, 4, 4)] = leaves();
+        b[idx(4, 5, 4)] = water(3);
+        b[idx(4, 4, 5)] = grass();
+        let mesh = mesh_shapes(&b, &no_halo()).unwrap();
+        let bytes = to_bytes(&mesh);
+        assert_eq!(bytes.len(), HEADER_BYTES + mesh.vertices.len() * VERTEX_BYTES + mesh.index_count() * 4);
+        let back = from_bytes(&bytes).unwrap();
+        assert_eq!(back.vertices, mesh.vertices);
+        assert_eq!(back.indices, mesh.indices);
+        assert!(from_bytes(&bytes[..bytes.len() - 1]).is_err(), "truncated data is rejected");
     }
 }

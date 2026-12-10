@@ -114,3 +114,19 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildMeshWithNeighbor
   env.byte_array_from_slice(&bytes).ok().map(|a|a.into_raw())
  })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
+
+/// Shape-aware mesh (see shapes.rs): blocks use the shape material encoding, halo is the six neighbour planes.
+#[no_mangle]
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildShapeMesh(env:JNIEnv,_class:JClass,blocks:JShortArray,halo:JShortArray)->jni::sys::jbyteArray {
+ std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+  if env.get_array_length(&blocks).ok()? as usize != crate::VOLUME{return None;}
+  let mut data=[0i16;crate::VOLUME];
+  env.get_short_array_region(&blocks,0,&mut data).ok()?;
+  let planes=6*crate::SIDE*crate::SIDE;
+  if env.get_array_length(&halo).ok()? as usize != planes{return None;}
+  let mut neighbors=vec![0i16;planes];
+  env.get_short_array_region(&halo,0,&mut neighbors).ok()?;
+  let mesh=crate::shapes::mesh_shapes(&data.map(|v|v as u16),&neighbors.iter().map(|&v|v as u16).collect::<Vec<_>>()).ok()?;
+  env.byte_array_from_slice(&crate::shapes::to_bytes(&mesh)).ok().map(|a|a.into_raw())
+ })).ok().flatten().unwrap_or(std::ptr::null_mut())
+}
