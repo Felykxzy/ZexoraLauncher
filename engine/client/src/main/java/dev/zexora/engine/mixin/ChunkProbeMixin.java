@@ -43,9 +43,9 @@ public abstract class ChunkProbeMixin {
   zexora$versions.keySet().retainAll(zexora$scheduled);
   WorldMeshPreview.retainNear(cx,cy,cz);
   WorldMeshPreview.reportProfile();
-  // Polling fallback for light and ambient changes (block edits arrive as events). One section, every 10th tick:
+  // Polling fallback for light and ambient changes (block edits arrive as events). One section, every 40th tick:
   // a snapshot reads about 11k world values on the main thread, so checking every tick was the replacement cost.
-  if(zexora$alpha3 && !zexora$snapshots.isEmpty() && zexora$poll++%10==0){
+  if(zexora$alpha3 && !zexora$snapshots.isEmpty() && zexora$poll++%40==0){
    long pollStart=EngineProfiler.start();
    var keys=new ArrayList<>(zexora$snapshots.keySet());
    keys.sort(Comparator.comparingInt(GpuChunkCache.Key::x).thenComparingInt(GpuChunkCache.Key::y).thenComparingInt(GpuChunkCache.Key::z));

@@ -42,7 +42,10 @@ public abstract class WorldPreviewMixin {
   if(zexora$skipCurrent){
    var key=zexora$key;
    // Draw the native mesh in vanilla's place; if that fails, fall back to vanilla's own buffer.
-   if(WorldMeshPreview.drawClaimed(key,zexora$view,zexora$projection,(float)(key.x()-zexora$camX),(float)(key.y()-zexora$camY),(float)(key.z()-zexora$camZ)))return;
+   long drawStart=EngineProfiler.start();
+   boolean drawn=WorldMeshPreview.drawClaimed(key,zexora$view,zexora$projection,(float)(key.x()-zexora$camX),(float)(key.y()-zexora$camY),(float)(key.z()-zexora$camZ));
+   EngineProfiler.end(EngineProfiler.Stage.DRAW,drawStart);
+   if(drawn)return;
    buffer.bind(); // our draw rebinds its own buffer, so restore vanilla's before falling back
   }
   if(zexora$solid)WorldMeshPreview.VANILLA_SOLID.incrementAndGet();
