@@ -23,6 +23,7 @@ public abstract class ChunkProbeMixin {
  // Sections rejected as not cube-only are remembered with a retry tick, so they are rechecked later instead of never.
  @Unique private final Map<GpuChunkCache.Key,Integer> zexora$rejected=new HashMap<>();
  @Unique private int zexora$tick;
+ @Unique private int zexora$poll;
  @Unique private static final int SCAN_RADIUS=3, REJECT_TICKS=100, NEAR_H=64, NEAR_V=32;
  @Unique private long zexora$resourceEpoch=-1;
  @Unique private static final boolean zexora$alpha3="1".equals(System.getenv("ZEXORA_ALPHA3"));
@@ -41,7 +42,10 @@ public abstract class ChunkProbeMixin {
   zexora$snapshots.keySet().retainAll(zexora$scheduled);
   zexora$versions.keySet().retainAll(zexora$scheduled);
   WorldMeshPreview.retainNear(cx,cy,cz);
-  if(zexora$alpha3 && !zexora$snapshots.isEmpty()){
+  // Polling fallback for light and ambient changes (block edits arrive as events). One section, every 10th tick:
+  // a snapshot reads about 11k world values on the main thread, so checking every tick was the replacement cost.
+  if(zexora$alpha3 && !zexora$snapshots.isEmpty() && zexora$poll++%10==0){
+   long pollStart=EngineProfiler.start();
    var keys=new ArrayList<>(zexora$snapshots.keySet());
    keys.sort(Comparator.comparingInt(GpuChunkCache.Key::x).thenComparingInt(GpuChunkCache.Key::y).thenComparingInt(GpuChunkCache.Key::z));
    var k=keys.get(Math.floorMod(zexora$scan++,keys.size()));
@@ -50,6 +54,7 @@ public abstract class ChunkProbeMixin {
    if(!Arrays.equals(old,now)){
     zexora$scheduled.remove(k);zexora$snapshots.remove(k);zexora$versions.remove(k);WorldMeshPreview.invalidate(k);
    }
+   EngineProfiler.end(EngineProfiler.Stage.SNAPSHOT,pollStart);
   }
   if(zexora$inFlight>=2)return;
   zexora$tick++;

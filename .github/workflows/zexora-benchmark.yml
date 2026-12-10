@@ -114,66 +114,66 @@ jobs:
           python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import re, statistics
           MODES = ("vanilla", "probe", "replace")
+          STAGES = ("SNAPSHOT", "MESH", "UPLOAD", "DRAW")
+          STAGE_RE = re.compile(r"(SNAPSHOT|MESH|UPLOAD|DRAW)_total_ms=([\d.]+)")
+          MEASURE_RE = re.compile(r"avg_fps=([\d.]+) low1_fps=([\d.]+) min_fps=([\d.]+) max_fps=([\d.]+) worst_ms=([\d.]+) frames=(\d+) view_distance=(\d+)")
           rows = {}
+          stage_ms = {}
           scene = None
-          print("### Zexora benchmark - five runs, three modes (software rendering)")
-          print("Modes: vanilla = Vanilla; probe = Zexora scan and mesh only (no replacement, no preview drawn); replace = native replacement on.")
-          print("| Run | Vanilla FPS | Probe FPS | Replace FPS | Vanilla 1% low | Probe 1% low | Replace 1% low |")
-          print("|---|---:|---:|---:|---:|---:|---:|")
           for n in range(1, 6):
               for mode in MODES:
                   label = f"{mode}-{n}"
                   with open(f"autotest/{label}.txt") as f:
                       log = f.read()
-                  m = re.search(r"avg_fps=([\d.]+) low1_fps=([\d.]+) min_fps=([\d.]+) max_fps=([\d.]+) worst_ms=([\d.]+) frames=(\d+) view_distance=(\d+)", log)
-                  marker = re.search(r"scene label=" + re.escape(label) + r" position=([^\s]+) yaw=0 pitch=0", log)
+                  with open(f"autotest/{label}-latest.log") as f:
+                      full = f.read()
+                  m = MEASURE_RE.search(log)
+                  marker = re.search(r"scene label=" + re.escape(label) + r" position=([^\s]+) yaw=0 pitch=0", full)
                   if not marker:
                       raise SystemExit(f"Missing scene: {label}")
                   position = tuple(map(float, marker.group(1).split(",")))
                   if scene is None:
                       scene = position
-                  if any(abs(a-b) > 0.01 for a, b in zip(scene, position)):
+                  if any(abs(a - b) > 0.01 for a, b in zip(scene, position)):
                       raise SystemExit(f"Scene mismatch: {label}: {position} vs {scene}")
                   if not m:
                       raise SystemExit(f"Missing measurement: {label}")
                   r = list(map(float, m.groups()))
                   if min(r[:2]) <= 0 or r[5] < 30 or r[6] != 12:
                       raise SystemExit(f"Invalid measurement: {label}: {r}")
-                  with open(f"autotest/{label}-latest.log") as f:
-                      full = f.read()
                   expected = {"vanilla": "DISABLED", "probe": "PROBE_OK", "replace": "PROBE_OK"}[mode]
                   if f"Native mesh probe: {expected}" not in full:
                       raise SystemExit(f"Wrong engine status: {label}")
                   if mode == "replace" and "Zexora AutoTest: native replacement draw OK" not in full:
                       raise SystemExit(f"No verified native replacement draw: {label}")
                   rows[mode, n] = r
+                  if mode != "vanilla":
+                      start = full.find(f"Zexora Benchmark: starting label={label}")
+                      sums = {k: 0.0 for k in STAGES}
+                      for name, ms in STAGE_RE.findall(full[start:] if start >= 0 else full):
+                          sums[name] += float(ms)
+                      seconds = r[5] / r[0]
+                      stage_ms[mode, n] = [sums[k] / seconds for k in STAGES]
+          print("### Zexora benchmark - five runs, three modes (software rendering)")
+          print("Modes: vanilla = Vanilla. probe = Zexora scan and mesh only (no replacement, no preview drawn). replace = native replacement on.")
+          print("| Run | Vanilla FPS | Probe FPS | Replace FPS | Vanilla 1% low | Probe 1% low | Replace 1% low |")
+          print("|---|---:|---:|---:|---:|---:|---:|")
+          for n in range(1, 6):
               v, p, e = rows["vanilla", n], rows["probe", n], rows["replace", n]
               print(f"| {n} | {v[0]:.1f} | {p[0]:.1f} | {e[0]:.1f} | {v[1]:.1f} | {p[1]:.1f} | {e[1]:.1f} |")
           for i, name in enumerate(("average FPS", "1% low")):
               for mode in ("probe", "replace"):
-                  ratios = [100*(rows[mode, n][i]/rows["vanilla", n][i]-1) for n in range(1, 6)]
-                  print(f"\n{name}, {mode} vs vanilla: median paired delta {statistics.median(ratios):+.1f}%; range {min(ratios):+.1f}% to {max(ratios):+.1f}%")
-              for mode in MODES:
-                  values = [rows[mode, n][i] for n in range(1, 6)]
-                  print(f"{mode}: median {statistics.median(values):.1f}; range {min(values):.1f}-{max(values):.1f}")
-
-          STAGE_RE = re.compile(r"(SNAPSHOT|MESH|UPLOAD|DRAW)_total_ms=([\d.]+)")
-          print("\n### Where the time goes (ms per second of measured run; MESH runs on worker threads)")
-          print("| Mode | Run | SNAPSHOT (scan + block read) | MESH (worker, JNI + greedy) | UPLOAD (GPU) | DRAW (preview) |")
-          print("|---|---|---:|---:|---:|---:|")
+                  ratios = [100 * (rows[mode, n][i] / rows["vanilla", n][i] - 1) for n in range(1, 6)]
+                  print(f"{name}, {mode} vs vanilla: median paired delta {statistics.median(ratios):+.1f}%; range {min(ratios):+.1f}% to {max(ratios):+.1f}%")
+          for mode in MODES:
+              values = [rows[mode, n][0] for n in range(1, 6)]
+              print(f"{mode}: median FPS {statistics.median(values):.1f}; range {min(values):.1f}-{max(values):.1f}")
+          print("### Where the time goes (ms per second of the measured run; MESH runs on worker threads)")
+          print("| Mode | Run | SNAPSHOT (scan, block read) | MESH (worker, JNI, greedy) | UPLOAD (GPU) | DRAW (preview) |")
+          print("|---|---:|---:|---:|---:|---:|")
           for n in range(1, 6):
               for mode in ("probe", "replace"):
-                  label = f"{mode}-{n}"
-                  with open(f"autotest/{label}-latest.log") as f:
-            full = f.read()
-                  r = rows[mode, n]
-                  seconds = r[5] / r[0]
-                  start = full.find(f"Zexora Benchmark: starting label={label}")
-                  sums = {k: 0.0 for k in ("SNAPSHOT", "MESH", "UPLOAD", "DRAW")}
-                  for name, ms in STAGE_RE.findall(full[start:] if start >= 0 else full):
-            sums[name] += float(ms)
-                  cells = [f"{sums[k]/seconds:.1f}" for k in ("SNAPSHOT", "MESH", "UPLOAD", "DRAW")]
-                  print(f"| {mode} | {n} | " + " | ".join(cells) + " |")
+                  print(f"| {mode} | {n} | " + " | ".join(f"{x:.1f}" for x in stage_ms[mode, n]) + " |")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
