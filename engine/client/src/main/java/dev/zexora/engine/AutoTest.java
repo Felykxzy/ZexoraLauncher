@@ -142,20 +142,18 @@ public final class AutoTest {
             // Scene 3 is not fixed: it looks at the first leaves block found in the loaded area (see placeForComparison).
             {0, 0, 180, -15},
             // Scene 4 is a showcase: one block of each partial, cutout and glass type on a stone platform in the air.
-            {6.5, -4.5, 0, 35},
+            {6.5, -0.5, 0, 35},
     };
     static final int LEAVES_SCENE = 3;
     static final int SHOWCASE_SCENE = 4;
-    static final int SHOW_Y = 100;
-
-    /** Builds the showcase platform in clear air: stone at SHOW_Y, one block per type on it at SHOW_Y + 1. */
-    private static void buildShowcase(net.minecraft.server.world.ServerWorld world) {
+    /** Builds the showcase platform in clear air above the terrain: stone at base, one block per type at base + 1. */
+    private static void buildShowcase(net.minecraft.server.world.ServerWorld world, int base) {
         var air = net.minecraft.block.Blocks.AIR.getDefaultState();
         for (int x = 0; x <= 13; x++)
             for (int z = -1; z <= 11; z++) {
-                world.setBlockState(new net.minecraft.util.math.BlockPos(x, SHOW_Y, z),
+                world.setBlockState(new net.minecraft.util.math.BlockPos(x, base, z),
                         net.minecraft.block.Blocks.STONE.getDefaultState(), 3);
-                for (int y = SHOW_Y + 1; y <= SHOW_Y + 4; y++)
+                for (int y = base + 1; y <= base + 4; y++)
                     world.setBlockState(new net.minecraft.util.math.BlockPos(x, y, z), air, 3);
             }
         var layers = net.minecraft.state.property.Properties.LAYERS;
@@ -181,10 +179,10 @@ public final class AutoTest {
                 {9, 8, net.minecraft.block.Blocks.COBBLESTONE_WALL.getDefaultState()},
         };
         for (Object[] item : items) {
-            world.setBlockState(new net.minecraft.util.math.BlockPos((int) item[0], SHOW_Y + 1, (int) item[1]),
+            world.setBlockState(new net.minecraft.util.math.BlockPos((int) item[0], base + 1, (int) item[1]),
                     (net.minecraft.block.BlockState) item[2], 3);
         }
-        LOG.info("Zexora AutoTest: showcase built at y={} with {} blocks", SHOW_Y + 1, items.length);
+        LOG.info("Zexora AutoTest: showcase built at y={} with {} blocks", base + 1, items.length);
     }
 
     /** Places the player for one comparison scene: the ground of its column, fixed rotation, survival, no HUD. */
@@ -220,8 +218,9 @@ public final class AutoTest {
                 }
             }
             if (scene == SHOWCASE_SCENE) {
-                buildShowcase(world);
-                surface[0] = SHOW_Y + 1;
+                int base = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, 6, -4) + 12;
+                buildShowcase(world, base);
+                surface[0] = base + 1;
             } else {
                 surface[0] = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
                         (int) Math.floor(target[0]), (int) Math.floor(target[1]));
