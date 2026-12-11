@@ -64,6 +64,9 @@ public final class WorldMeshPreview {
  public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong();
  // Diagnosis only: turn off back-face culling in the shape draw to see whether holes are wrong-facing triangles.
  static final boolean NOCULL="1".equals(System.getenv("ZEXORA_SHAPES_NOCULL"));
+ // Diagnosis only: upload still happens, but the layer is not drawn. Shows whether the draw or the upload causes holes.
+ static final boolean NO_CUTOUT_DRAW="1".equals(System.getenv("ZEXORA_SHAPES_NO_CUTOUT_DRAW"));
+ static final boolean NO_TRANSLUCENT_DRAW="1".equals(System.getenv("ZEXORA_SHAPES_NO_TRANSLUCENT_DRAW"));
  public static void statsTick(){
   if(!"1".equals(System.getenv("ZEXORA_BENCH")) && !"1".equals(System.getenv("ZEXORA_AUTOTEST")))return;
   long now=System.currentTimeMillis();
@@ -117,11 +120,11 @@ public final class WorldMeshPreview {
     // Cutout and translucent use vanilla's shaders with the lightmap, so the lightmap must be enabled first.
     MinecraftClient.getInstance().gameRenderer.getLightmapTextureManager().enable();
    }
-   if(cutout!=null){
+   if(cutout!=null&&!NO_CUTOUT_DRAW){
     RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_CUTOUT);
     cutout.bind();cutout.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    }
-   if(translucent!=null){
+   if(translucent!=null&&!NO_TRANSLUCENT_DRAW){
     // Drawn after cutout. Triangles are not sorted inside a section, so overlapping glass can differ from vanilla.
     RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();blended=true;
     RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_TRANSLUCENT);
