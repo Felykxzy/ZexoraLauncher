@@ -152,7 +152,9 @@ public final class ShapeRegistry {
   if (cube != null) return cube;
   // Partial models (stairs, slabs, snow layers) are off by default: with them on, the comparison got much worse
   // (cutout row MAE 0.117 and up). Enable with ZEXORA_SHAPES_PARTIAL=1 only to debug.
-  return PARTIAL && layer == LAYER_OPAQUE ? describeGeneral(state, model, textures, layer) : Entry.EMPTY;
+  // Cutout partial models (cross plants) are allowed only with PARTIAL as well, so they can be tested alone.
+  return PARTIAL && (layer == LAYER_OPAQUE || (layer == LAYER_CUTOUT && CUTOUT))
+   ? describeGeneral(state, model, textures, layer) : Entry.EMPTY;
  }
 
  /** A full block with exactly one quad per face. Only these mark the block as a culling cube. Null if not one. */
@@ -199,7 +201,7 @@ public final class ShapeRegistry {
 
  private static boolean addGeneralQuad(List<byte[]> quads, BlockState state, BakedQuad quad,
    List<Identifier> textures, int layer, int cull) {
-  if (quad.hasTint()) return false; // tints are used by cutout cubes only
+  if (quad.hasTint() && (layer == LAYER_OPAQUE || !CUTOUT)) return false; // tints only in cutout
   var sprite = quad.getSprite();
   // The winding follows the quad's own face direction, as encodeQuad expects.
   quads.add(encodeQuad(quad.getVertexData(), quad.getFace(), cull,

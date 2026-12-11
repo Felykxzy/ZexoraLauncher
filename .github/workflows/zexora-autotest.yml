@@ -243,6 +243,15 @@ jobs:
               if ! python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
                 echo "$row scene $scene differs grossly (normalized MAE $norm > 0.15)"; fail=1
               fi
+              # Local check: share of pixels that differ clearly (10% fuzz). Holes and missing faces change many
+              # pixels, while a small global shift can hide them in the average above.
+              ae=$(compare -metric AE -fuzz 10% "$v" "$s" null: 2>&1 || true)
+              total=$(identify -format '%[fx:w*h]' "$v")
+              frac=$(python3 -c "import re,sys; m=re.match(r'\s*([0-9.e+]+)', '$ae'); print(float(m.group(1))/$total if m else 1.0)")
+              echo "$row scene $scene: differing pixels (10% fuzz) = $frac of the picture"
+              if ! python3 -c "import sys; sys.exit(0 if float('$frac')<=${AE_MAX:-0.20} else 1)"; then
+                echo "$row scene $scene: too many differing pixels ($frac > ${AE_MAX:-0.20})"; fail=1
+              fi
             done
           done
           exit $fail
