@@ -125,6 +125,14 @@ public final class ShapeRegistry {
    out.putInt(e.quads().size());
    for (byte[] q : e.quads()) out.put(q);
   }
+  if (System.getenv("ZEXORA_AUTOTEST") != null) {
+   // Which block types the registry treats as full culling cubes. Partial blocks must not appear here.
+   var names = new java.util.TreeSet<String>();
+   for (int id = cubeIds.nextSetBit(0); id >= 0; id = cubeIds.nextSetBit(id + 1)) {
+    names.add(net.minecraft.registry.Registries.BLOCK.getId(Block.STATE_IDS.get(id).getBlock()).toString());
+   }
+   LoggerFactory.getLogger("ZexoraEngine").info("Zexora Shapes: full cube blocks = {}", String.join(" ", names));
+  }
   return new Built(out.array(), List.copyOf(textures), cubeIds, drawableIds, size);
  }
 
@@ -251,7 +259,15 @@ public final class ShapeRegistry {
    uv[i][1] = Float.intBitsToFloat(data[o + 5]);
   }
   int[] order = {0, 1, 2, 3};
-  if (dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), dir) < 0) {
+  // Newell normal over all four corners: the first triangle alone can be degenerate, which flips the wrong half.
+  float[] normal = new float[3];
+  for (int i = 0; i < 4; i++) {
+   float[] a = p[i], b = p[(i + 1) % 4];
+   normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+   normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+   normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  if (dot(normal, dir) < 0) {
    order = new int[]{0, 3, 2, 1};
   }
   ByteBuffer out = ByteBuffer.allocate(QUAD_BYTES).order(ByteOrder.LITTLE_ENDIAN);

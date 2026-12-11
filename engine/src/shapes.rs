@@ -198,9 +198,15 @@ pub fn mesh_shapes(blocks: &[u16], halo: &[u16], registry: &Registry) -> Result<
 
 fn emit_quad(mesh: &mut MeshV2, q: &Quad, origin: [f32; 3]) {
     let c = q.corners;
-    let e1 = sub(c[1], c[0]);
-    let e2 = sub(c[2], c[0]);
-    let normal = normalize(cross(e1, e2));
+    // Newell normal over all four corners, so a degenerate first triangle cannot zero the normal.
+    let mut n = [0.0f32; 3];
+    for k in 0..4 {
+        let (a, b) = (c[k], c[(k + 1) % 4]);
+        n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    let normal = normalize(n);
     let base = mesh.vertices.len() as u32;
     for k in 0..4 {
         let p = c[k];
@@ -448,6 +454,57 @@ mod tests {
         let m = mesh(&b);
         assert_eq!(m.indices[LAYER_CUTOUT as usize].len(), 5 * 6);
         assert_eq!(m.indices[LAYER_OPAQUE as usize].len(), 6 * 6);
+        assert_winding_matches_normals(&m);
+    }
+
+    /// A box with its corners in the winding the mesher expects: CCW against the face normal.
+    fn box_model(lo: [f32; 3], hi: [f32; 3], texture: u32, layer: u32, top_cull: i32) -> Model {
+        let mut quads = Vec::new();
+        for d in 0..3 {
+            let (a, b) = ((d + 1) % 3, (d + 2) % 3);
+            for positive in [true, false] {
+                let fixed = if positive { hi[d] } else { lo[d] };
+                let at = |u: f32, v: f32| {
+                    let mut p = [0.0f32; 3];
+                    p[d] = fixed;
+                    p[a] = u;
+                    p[b] = v;
+                    p
+                };
+                let mut corners = [at(lo[a], lo[b]), at(hi[a], lo[b]), at(hi[a], hi[b]), at(lo[a], hi[b])];
+                if !positive {
+                    corners.reverse();
+                }
+                let dir = 2 * d + if positive { 0 } else { 1 };
+                let cull = if dir == 2 { top_cull } else { dir as i32 };
+                quads.push(Quad {
+                    corners,
+                    uv: corners.map(|p| [p[a], 1.0 - p[b]]),
+                    texture,
+                    layer,
+                    tint: WHITE,
+                    cull,
+                });
+            }
+        }
+        Model { full_cube: false, full_opaque: false, quads }
+    }
+
+    fn registry_with_slab() -> Registry {
+        let mut r = registry();
+        r.models.push(box_model([0.0; 3], [1.0, 0.5, 1.0], 6, LAYER_OPAQUE, NO_CULL));
+        r
+    }
+
+    #[test]
+    fn cube_under_a_slab_keeps_all_its_faces() {
+        // A slab is not a full cube, so it must not hide the stone's top face. The slab's bottom is hidden by the stone.
+        let slab: u16 = 6;
+        let mut b = blocks();
+        b[idx(4, 4, 4)] = STONE;
+        b[idx(4, 5, 4)] = slab;
+        let m = mesh_shapes(&b, &no_halo(), &registry_with_slab()).unwrap();
+        assert_eq!(m.indices[LAYER_OPAQUE as usize].len(), (6 + 5) * 6);
         assert_winding_matches_normals(&m);
     }
 
