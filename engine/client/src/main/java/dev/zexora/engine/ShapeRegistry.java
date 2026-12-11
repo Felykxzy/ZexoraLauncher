@@ -42,6 +42,8 @@ public final class ShapeRegistry {
  static final boolean CUTOUT = "1".equals(System.getenv("ZEXORA_SHAPES_CUTOUT"));
  /** Partial models (stairs, slabs) in the opaque layer. Off by default, see describe(). */
  static final boolean PARTIAL = "1".equals(System.getenv("ZEXORA_SHAPES_PARTIAL"));
+ // Diagnosis only: partial quads keep the order from the model instead of being flipped by their face direction.
+ static final boolean KEEP_WINDING = "keep".equals(System.getenv("ZEXORA_SHAPES_WINDING"));
  /** Translucent blocks (glass) are described only when this is set. Fluids are never described. */
  static final boolean TRANSLUCENT = "1".equals(System.getenv("ZEXORA_SHAPES_TRANSLUCENT"));
  /** 12 corner floats, 8 uv floats, then texture, layer, tint (u32) and cull (i32). */
@@ -175,7 +177,7 @@ public final class ShapeRegistry {
      return null;
     }
     quads.add(encodeQuad(quad.getVertexData(), dir, face,
-      indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad)));
+      indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad), true));
    }
   }
   int flags = FLAG_FULL_CUBE | (state.isOpaqueFullCube() ? FLAG_FULL_OPAQUE : 0);
@@ -205,7 +207,7 @@ public final class ShapeRegistry {
   var sprite = quad.getSprite();
   // The winding follows the quad's own face direction, as encodeQuad expects.
   quads.add(encodeQuad(quad.getVertexData(), quad.getFace(), cull,
-    indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad)));
+    indexOf(textures, sprite.getContents().getId()), layer, tintWord(state, quad), !KEEP_WINDING));
   return true;
  }
 
@@ -249,7 +251,7 @@ public final class ShapeRegistry {
   * The corner order is flipped when needed so that the triangles wind against the face normal,
   * as shapes.rs requires.
   */
- private static byte[] encodeQuad(int[] data, Direction dir, int cullIndex, int texture, int layer, int tint) {
+ private static byte[] encodeQuad(int[] data, Direction dir, int cullIndex, int texture, int layer, int tint, boolean flipByDir) {
   float[][] p = new float[4][3];
   float[][] uv = new float[4][2];
   for (int i = 0; i < 4; i++) {
@@ -269,7 +271,7 @@ public final class ShapeRegistry {
    normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
    normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
   }
-  if (dot(normal, dir) < 0) {
+  if (flipByDir && dot(normal, dir) < 0) {
    order = new int[]{0, 3, 2, 1};
   }
   ByteBuffer out = ByteBuffer.allocate(QUAD_BYTES).order(ByteOrder.LITTLE_ENDIAN);

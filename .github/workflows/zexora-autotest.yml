@@ -48,6 +48,22 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '4'
+          # Hypotheses for the partial-model holes (all with partial models on; see the diagnostic compare below).
+          # 5: partial quads keep the model's own winding (no flip by face direction).
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '5'
+          # 6: back-face culling off in the shape draw (diagnosis only, not a fix).
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '6'
+          # 7: both 5 and 6.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '7'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -58,9 +74,11 @@ jobs:
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
       ZEXORA_SHAPES: ${{ matrix.shapes && '1' || '0' }}
-      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3' || matrix.shapes == '4') && '1' || '0' }}
-      ZEXORA_SHAPES_TRANSLUCENT: ${{ (matrix.shapes == '3' || matrix.shapes == '4') && '1' || '0' }}
-      ZEXORA_SHAPES_PARTIAL: ${{ matrix.shapes == '4' && '1' || '0' }}
+      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3' || matrix.shapes == '4' || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7') && '1' || '0' }}
+      ZEXORA_SHAPES_TRANSLUCENT: ${{ (matrix.shapes == '3' || matrix.shapes == '4' || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7') && '1' || '0' }}
+      ZEXORA_SHAPES_PARTIAL: ${{ (matrix.shapes == '4' || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7') && '1' || '0' }}
+      ZEXORA_SHAPES_WINDING: ${{ (matrix.shapes == '5' || matrix.shapes == '7') && 'keep' || '' }}
+      ZEXORA_SHAPES_NOCULL: ${{ (matrix.shapes == '6' || matrix.shapes == '7') && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
@@ -219,6 +237,18 @@ jobs:
         with:
           name: zexora-autotest-report-true-1-1-4
           path: cmp/partial
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-5
+          path: cmp/diag-winding
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-6
+          path: cmp/diag-nocull
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-7
+          path: cmp/diag-both
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -230,7 +260,9 @@ jobs:
         run: |
           set -e
           fail=0
-          for row in shapes cutout translucent partial; do
+          # gate=1 rows must pass. gate=0 rows are diagnostic: their numbers are printed, they never fail the job.
+          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-winding:0 diag-nocull:0 diag-both:0; do
+            row=${entry%%:*}; gate=${entry##*:}
             for scene in 0 1 2 3 4; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
               s=$(find "cmp/$row" -name "world-$scene.png" | head -1)
@@ -241,7 +273,8 @@ jobs:
               echo "$row scene $scene: MAE vanilla vs $row = $mae"
               # 0.15 of full range is far beyond timing or antialiasing noise; it only catches gross breakage.
               if ! python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
-                echo "$row scene $scene differs grossly (normalized MAE $norm > 0.15)"; fail=1
+                echo "$row scene $scene differs grossly (normalized MAE $norm > 0.15)"
+                [ "$gate" = 1 ] && fail=1
               fi
               # Local check: share of pixels that differ clearly (10% fuzz). Holes and missing faces change many
               # pixels, while a small global shift can hide them in the average above.
@@ -250,7 +283,8 @@ jobs:
               frac=$(python3 -c "import re,sys; m=re.match(r'\s*([0-9.e+]+)', '$ae'); print(float(m.group(1))/$total if m else 1.0)")
               echo "$row scene $scene: differing pixels (10% fuzz) = $frac of the picture"
               if ! python3 -c "import sys; sys.exit(0 if float('$frac')<=${AE_MAX:-0.20} else 1)"; then
-                echo "$row scene $scene: too many differing pixels ($frac > ${AE_MAX:-0.20})"; fail=1
+                echo "$row scene $scene: too many differing pixels ($frac > ${AE_MAX:-0.20})"
+                [ "$gate" = 1 ] && fail=1
               fi
             done
           done
