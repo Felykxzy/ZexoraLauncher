@@ -142,7 +142,7 @@ public final class AutoTest {
             // Scene 3 is not fixed: it looks at the first leaves block found in the loaded area (see placeForComparison).
             {0, 0, 180, -15},
             // Scene 4 is a showcase: one block of each partial, cutout and glass type on a stone platform in the air.
-            {6.5, -3.5, 0, 40},
+            {6.5, 0.5, 0, 40},
     };
     static final int LEAVES_SCENE = 3;
     static final int SHOWCASE_SCENE = 4;
@@ -150,7 +150,7 @@ public final class AutoTest {
     private static void buildShowcase(net.minecraft.server.world.ServerWorld world, int base) {
         var air = net.minecraft.block.Blocks.AIR.getDefaultState();
         for (int x = 0; x <= 13; x++)
-            for (int z = -4; z <= 11; z++) {
+            for (int z = 0; z <= 11; z++) {
                 world.setBlockState(new net.minecraft.util.math.BlockPos(x, base, z),
                         net.minecraft.block.Blocks.STONE.getDefaultState(), 3);
                 for (int y = base + 1; y <= base + 4; y++)
