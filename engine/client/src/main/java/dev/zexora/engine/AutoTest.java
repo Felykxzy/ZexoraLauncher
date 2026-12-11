@@ -225,7 +225,8 @@ public final class AutoTest {
                 }
             }
             if (scene == SHOWCASE_SCENE) {
-                int base = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, 6, -4) + 12;
+                // A fixed height above all terrain, so every row builds and shoots the same scene.
+                int base = 200;
                 buildShowcase(world, base);
                 surface[0] = base + 1;
             } else {
