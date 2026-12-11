@@ -142,7 +142,7 @@ public final class AutoTest {
             // Scene 3 is not fixed: it looks at the first leaves block found in the loaded area (see placeForComparison).
             {0, 0, 180, -15},
             // Scene 4 is a showcase: one block of each partial, cutout and glass type on a stone platform in the air.
-            {6.5, -0.5, 0, 35},
+            {6.5, -3.5, 0, 40},
     };
     static final int LEAVES_SCENE = 3;
     static final int SHOWCASE_SCENE = 4;
@@ -150,7 +150,7 @@ public final class AutoTest {
     private static void buildShowcase(net.minecraft.server.world.ServerWorld world, int base) {
         var air = net.minecraft.block.Blocks.AIR.getDefaultState();
         for (int x = 0; x <= 13; x++)
-            for (int z = -1; z <= 11; z++) {
+            for (int z = -4; z <= 11; z++) {
                 world.setBlockState(new net.minecraft.util.math.BlockPos(x, base, z),
                         net.minecraft.block.Blocks.STONE.getDefaultState(), 3);
                 for (int y = base + 1; y <= base + 4; y++)
@@ -178,6 +178,13 @@ public final class AutoTest {
                 {7, 8, net.minecraft.block.Blocks.LAVA.getDefaultState()},
                 {9, 8, net.minecraft.block.Blocks.COBBLESTONE_WALL.getDefaultState()},
         };
+        // A slope-like row: dirt with snow layers 1..8 on top, as on the real hills.
+        for (int x = 1; x <= 8; x++) {
+            world.setBlockState(new net.minecraft.util.math.BlockPos(x, base + 1, 11),
+                    net.minecraft.block.Blocks.DIRT.getDefaultState(), 3);
+            world.setBlockState(new net.minecraft.util.math.BlockPos(x, base + 2, 11),
+                    net.minecraft.block.Blocks.SNOW.getDefaultState().with(layers, x), 3);
+        }
         for (Object[] item : items) {
             world.setBlockState(new net.minecraft.util.math.BlockPos((int) item[0], base + 1, (int) item[1]),
                     (net.minecraft.block.BlockState) item[2], 3);
