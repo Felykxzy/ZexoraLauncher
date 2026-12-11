@@ -141,8 +141,51 @@ public final class AutoTest {
             {-20.5, -10.5, 270, -30},
             // Scene 3 is not fixed: it looks at the first leaves block found in the loaded area (see placeForComparison).
             {0, 0, 180, -15},
+            // Scene 4 is a showcase: one block of each partial, cutout and glass type on a stone platform in the air.
+            {6.5, -4.5, 0, 35},
     };
     static final int LEAVES_SCENE = 3;
+    static final int SHOWCASE_SCENE = 4;
+    static final int SHOW_Y = 100;
+
+    /** Builds the showcase platform in clear air: stone at SHOW_Y, one block per type on it at SHOW_Y + 1. */
+    private static void buildShowcase(net.minecraft.server.world.ServerWorld world) {
+        var air = net.minecraft.block.Blocks.AIR.getDefaultState();
+        for (int x = 0; x <= 13; x++)
+            for (int z = -1; z <= 11; z++) {
+                world.setBlockState(new net.minecraft.util.math.BlockPos(x, SHOW_Y, z),
+                        net.minecraft.block.Blocks.STONE.getDefaultState(), 3);
+                for (int y = SHOW_Y + 1; y <= SHOW_Y + 4; y++)
+                    world.setBlockState(new net.minecraft.util.math.BlockPos(x, y, z), air, 3);
+            }
+        var layers = net.minecraft.state.property.Properties.LAYERS;
+        var slabType = net.minecraft.state.property.Properties.SLAB_TYPE;
+        var persistent = net.minecraft.state.property.Properties.PERSISTENT;
+        Object[][] items = {
+                {1, 2, net.minecraft.block.Blocks.OAK_STAIRS.getDefaultState()},
+                {3, 2, net.minecraft.block.Blocks.STONE_SLAB.getDefaultState()},
+                {5, 2, net.minecraft.block.Blocks.SNOW.getDefaultState().with(layers, 4)},
+                {7, 2, net.minecraft.block.Blocks.OAK_FENCE.getDefaultState()},
+                {9, 2, net.minecraft.block.Blocks.OAK_LEAVES.getDefaultState().with(persistent, true)},
+                {11, 2, net.minecraft.block.Blocks.GLASS.getDefaultState()},
+                {1, 5, net.minecraft.block.Blocks.GRASS_BLOCK.getDefaultState()},
+                {3, 5, net.minecraft.block.Blocks.SHORT_GRASS.getDefaultState()},
+                {5, 5, net.minecraft.block.Blocks.DANDELION.getDefaultState()},
+                {7, 5, net.minecraft.block.Blocks.STONE_BRICK_SLAB.getDefaultState().with(slabType, net.minecraft.block.enums.SlabType.TOP)},
+                {9, 5, net.minecraft.block.Blocks.SNOW.getDefaultState().with(layers, 8)},
+                {11, 5, net.minecraft.block.Blocks.ICE.getDefaultState()},
+                {1, 8, net.minecraft.block.Blocks.STONE_STAIRS.getDefaultState()},
+                {3, 8, net.minecraft.block.Blocks.OAK_LEAVES.getDefaultState().with(persistent, true)},
+                {5, 8, net.minecraft.block.Blocks.WATER.getDefaultState()},
+                {7, 8, net.minecraft.block.Blocks.LAVA.getDefaultState()},
+                {9, 8, net.minecraft.block.Blocks.COBBLESTONE_WALL.getDefaultState()},
+        };
+        for (Object[] item : items) {
+            world.setBlockState(new net.minecraft.util.math.BlockPos((int) item[0], SHOW_Y + 1, (int) item[1]),
+                    (net.minecraft.block.BlockState) item[2], 3);
+        }
+        LOG.info("Zexora AutoTest: showcase built at y={} with {} blocks", SHOW_Y + 1, items.length);
+    }
 
     /** Places the player for one comparison scene: the ground of its column, fixed rotation, survival, no HUD. */
     private static void placeForComparison(MinecraftClient client, int scene) {
@@ -176,8 +219,13 @@ public final class AutoTest {
                     LOG.info("Zexora AutoTest: leaves scene target block={},{},{}", hit.getX(), hit.getY(), hit.getZ());
                 }
             }
-            surface[0] = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
-                    (int) Math.floor(target[0]), (int) Math.floor(target[1]));
+            if (scene == SHOWCASE_SCENE) {
+                buildShowcase(world);
+                surface[0] = SHOW_Y + 1;
+            } else {
+                surface[0] = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
+                        (int) Math.floor(target[0]), (int) Math.floor(target[1]));
+            }
             // The teleport packet carries the server's rotation, so set it here, or the client keeps the old view.
             player.setYaw((float) target[2]);
             player.setPitch((float) target[3]);

@@ -43,6 +43,11 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '3'
+          # Diagnosis: everything plus partial models (stairs, slabs, snow layers) in the opaque layer.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '4'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -53,8 +58,9 @@ jobs:
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
       ZEXORA_SHAPES: ${{ matrix.shapes && '1' || '0' }}
-      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3') && '1' || '0' }}
-      ZEXORA_SHAPES_TRANSLUCENT: ${{ matrix.shapes == '3' && '1' || '0' }}
+      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3' || matrix.shapes == '4') && '1' || '0' }}
+      ZEXORA_SHAPES_TRANSLUCENT: ${{ (matrix.shapes == '3' || matrix.shapes == '4') && '1' || '0' }}
+      ZEXORA_SHAPES_PARTIAL: ${{ matrix.shapes == '4' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
@@ -112,8 +118,8 @@ jobs:
               import -window root autotest/minecraft.png
               # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
               for attempt in $(seq 1 90); do
-                if grep -q 'joined the game' "$log" && [ "$(grep -c 'Zexora AutoTest: comparison shot saved' "$log")" -ge 4 ] && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
-                  for scene in 0 1 2 3; do
+                if grep -q 'joined the game' "$log" && [ "$(grep -c 'Zexora AutoTest: comparison shot saved' "$log")" -ge 5 ] && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
+                  for scene in 0 1 2 3 4; do
                     if [ ! -s "autotest/world-$scene.png" ]; then echo "game did not save comparison shot $scene"; exit 1; fi
                   done
                   echo "DIAG shot: $(grep -o 'Zexora AutoTest: camera at shot[^\r]*' "$log" | head -1)"
@@ -144,7 +150,7 @@ jobs:
                   fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
                   # All four scenes, small, so a human can see where a row differs from vanilla (see the compare job).
-                  for scene in 0 1 2 3; do
+                  for scene in 0 1 2 3 4; do
                     f="autotest/world-$scene.png"
                     [ -f "$f" ] || continue
                     convert "$f" -resize 480x270 -quality 55 "autotest/small-$scene.jpg"
@@ -208,6 +214,10 @@ jobs:
         with:
           name: zexora-autotest-report-true-1-1-3
           path: cmp/translucent
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-4
+          path: cmp/partial
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -219,8 +229,8 @@ jobs:
         run: |
           set -e
           fail=0
-          for row in shapes cutout translucent; do
-            for scene in 0 1 2 3; do
+          for row in shapes cutout translucent partial; do
+            for scene in 0 1 2 3 4; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
               s=$(find "cmp/$row" -name "world-$scene.png" | head -1)
               if [ -z "$v" ] || [ -z "$s" ]; then echo "missing $row scene $scene screenshot"; exit 1; fi
