@@ -41,7 +41,10 @@ public final class ShapeRegistry {
  /** Cutout blocks (leaves, grass, flowers) and tinted quads are described only when this is set. */
  static final boolean CUTOUT = "1".equals(System.getenv("ZEXORA_SHAPES_CUTOUT"));
  /** Partial models (stairs, slabs) in the opaque layer. Off by default, see describe(). */
- static final boolean PARTIAL = "1".equals(System.getenv("ZEXORA_SHAPES_PARTIAL"));
+ // ZEXORA_SHAPES_PARTIAL: "1" = both layers, "opaque" = partial solid models only, "cutout" = partial cutout models only.
+ static final String PARTIAL_MODE = System.getenv("ZEXORA_SHAPES_PARTIAL") == null ? "" : System.getenv("ZEXORA_SHAPES_PARTIAL");
+ static final boolean PARTIAL_OPAQUE = PARTIAL_MODE.equals("1") || PARTIAL_MODE.equals("opaque");
+ static final boolean PARTIAL_CUTOUT = PARTIAL_MODE.equals("1") || PARTIAL_MODE.equals("cutout");
  // Diagnosis only: partial quads keep the order from the model instead of being flipped by their face direction.
  static final boolean KEEP_WINDING = "keep".equals(System.getenv("ZEXORA_SHAPES_WINDING"));
  /** Translucent blocks (glass) are described only when this is set. Fluids are never described. */
@@ -155,7 +158,7 @@ public final class ShapeRegistry {
   // Partial models (stairs, slabs, snow layers) are off by default: with them on, the comparison got much worse
   // (cutout row MAE 0.117 and up). Enable with ZEXORA_SHAPES_PARTIAL=1 only to debug.
   // Cutout partial models (cross plants) are allowed only with PARTIAL as well, so they can be tested alone.
-  return PARTIAL && (layer == LAYER_OPAQUE || (layer == LAYER_CUTOUT && CUTOUT))
+  return (layer == LAYER_OPAQUE && PARTIAL_OPAQUE) || (layer == LAYER_CUTOUT && CUTOUT && PARTIAL_CUTOUT)
    ? describeGeneral(state, model, textures, layer) : Entry.EMPTY;
  }
 
