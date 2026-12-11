@@ -61,7 +61,7 @@ public final class WorldMeshPreview {
  public static final java.util.concurrent.atomic.AtomicLong CLAIMS=new java.util.concurrent.atomic.AtomicLong(),NOT_READY=new java.util.concurrent.atomic.AtomicLong(),NATIVE_DRAWS=new java.util.concurrent.atomic.AtomicLong(),VANILLA_SOLID=new java.util.concurrent.atomic.AtomicLong();
  private static long lastStatsMillis;
  // Diagnosis: geometry sizes that reached the GPU, per layer (quads, vertices, bytes uploaded).
- public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong();
+ public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong();
  // Diagnosis only: turn off back-face culling in the shape draw to see whether holes are wrong-facing triangles.
  static final boolean NOCULL="1".equals(System.getenv("ZEXORA_SHAPES_NOCULL"));
  public static void statsTick(){
@@ -72,7 +72,7 @@ public final class WorldMeshPreview {
   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} rejectedSections={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),rejectedCount,EngineRuntime.status());
   String reasons=rejectSummary();
   if(!reasons.isEmpty())org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: rejects {}",reasons);
-  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} nocull={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),NOCULL);
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} lostUploads={} nocull={} cacheUsed={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),DIAG_UPLOAD_LOST.get(),NOCULL,cache.used());
  }
  /** Records the block states that kept one section vanilla (one count per attempt). */
  public static void countRejects(java.util.Set<Integer> rawIds){
@@ -247,7 +247,9 @@ public final class WorldMeshPreview {
   if(built==null)return 0;
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
   try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
-  return cache.put(key,buffer,count*28)?count:0;
+  boolean stored=cache.put(key,buffer,count*28);
+  if(!stored)DIAG_UPLOAD_LOST.incrementAndGet();
+  return stored?count:0;
  }
 
  private static long uploadShapeLayer(Pending p,ShapeMesh m,GpuChunkCache.Key key,int layer,GpuChunkCache target){
@@ -283,7 +285,7 @@ public final class WorldMeshPreview {
   if(built==null)return 0;
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
   try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
-  if(!target.put(key,buffer,count*36))return 0;
+  if(!target.put(key,buffer,count*36)){DIAG_UPLOAD_LOST.incrementAndGet();return 0;}
   if(layer==ShapeMesh.LAYER_CUTOUT&&!reportedCutout&&"1".equals(System.getenv("ZEXORA_AUTOTEST"))){
    reportedCutout=true;
    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: cutout section uploaded, vertices={}",count);
