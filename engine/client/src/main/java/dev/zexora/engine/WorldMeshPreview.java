@@ -61,7 +61,7 @@ public final class WorldMeshPreview {
  public static final java.util.concurrent.atomic.AtomicLong CLAIMS=new java.util.concurrent.atomic.AtomicLong(),NOT_READY=new java.util.concurrent.atomic.AtomicLong(),NATIVE_DRAWS=new java.util.concurrent.atomic.AtomicLong(),VANILLA_SOLID=new java.util.concurrent.atomic.AtomicLong();
  private static long lastStatsMillis;
  // Diagnosis: geometry sizes that reached the GPU, per layer (quads, vertices, bytes uploaded).
- public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong();
+ public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong(),DIAG_BAD_INDEX=new java.util.concurrent.atomic.AtomicLong(),DIAG_MAX_SECTION_INDICES=new java.util.concurrent.atomic.AtomicLong();
  // Diagnosis only: turn off back-face culling in the shape draw to see whether holes are wrong-facing triangles.
  static final boolean NOCULL="1".equals(System.getenv("ZEXORA_SHAPES_NOCULL"));
  // Diagnosis only: upload still happens, but the layer is not drawn. Shows whether the draw or the upload causes holes.
@@ -75,7 +75,7 @@ public final class WorldMeshPreview {
   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} rejectedSections={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),rejectedCount,EngineRuntime.status());
   String reasons=rejectSummary();
   if(!reasons.isEmpty())org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: rejects {}",reasons);
-  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} lostUploads={} nocull={} cacheUsed={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),DIAG_UPLOAD_LOST.get(),NOCULL,cache.used());
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} lostUploads={} badIndex={} maxSectionIndices={} nocull={} cacheUsed={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),DIAG_UPLOAD_LOST.get(),DIAG_BAD_INDEX.get(),DIAG_MAX_SECTION_INDICES.get(),NOCULL,cache.used());
  }
  /** Records the block states that kept one section vanilla (one count per attempt). */
  public static void countRejects(java.util.Set<Integer> rawIds){
@@ -228,11 +228,13 @@ public final class WorldMeshPreview {
  private static long uploadShapeOpaque(Pending p,ShapeMesh m,GpuChunkCache.Key key){
   int n=m.indexCount(ShapeMesh.LAYER_OPAQUE);
   if(n<=0||n%6!=0)return 0;
+  DIAG_MAX_SECTION_INDICES.accumulateAndGet(n,Math::max);
   var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_TEXTURE_COLOR);
   long count=0;
   var du=new float[3];var dv=new float[3];var normal=new float[3];
   for(int i=0;i<n;i++){
    int v=m.index(ShapeMesh.LAYER_OPAQUE,i);
+   if(v<0||v>=m.vertexCount())DIAG_BAD_INDEX.incrementAndGet();
    // Vertices come four per quad in corner order 0,1,2,3, so the quad base gives the face edges.
    int base=v-(v%4), corner=v%4;
    int cu=(corner==1||corner==2)?1:0, cv=corner>=2?1:0;
