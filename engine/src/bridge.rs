@@ -92,3 +92,59 @@ pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildMesh(env:JNIEnv,
   env.byte_array_from_slice(&bytes).ok().map(|a|a.into_raw())
  })).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
+
+#[no_mangle]
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildMeshWithNeighbors(env:JNIEnv,_class:JClass,blocks:JShortArray,neighbors:JShortArray)->jni::sys::jbyteArray {
+ std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+  if env.get_array_length(&blocks).ok()? as usize != crate::VOLUME{return None;}
+  let mut data=[0i16;crate::VOLUME];
+  env.get_short_array_region(&blocks,0,&mut data).ok()?;
+  let mut halo=[0i16;6*crate::SIDE*crate::SIDE];
+  if env.get_array_length(&neighbors).ok()? as usize != halo.len(){return None;}
+  env.get_short_array_region(&neighbors,0,&mut halo).ok()?;
+  let mesh=crate::greedy::greedy_mesh_with_neighbors(&data.map(|v|v as u16),&halo.map(|v|v as u16)).ok()?;
+  let mut bytes=Vec::with_capacity(8+mesh.vertices.len()*28+mesh.indices.len()*4);
+  bytes.extend(u32::try_from(mesh.vertices.len()).ok()?.to_le_bytes());
+  bytes.extend(u32::try_from(mesh.indices.len()).ok()?.to_le_bytes());
+  for v in mesh.vertices {
+   for f in v.position.into_iter().chain(v.normal){bytes.extend(f.to_le_bytes());}
+   bytes.extend(v.material.to_le_bytes());
+  }
+  for i in mesh.indices {bytes.extend(i.to_le_bytes());}
+  env.byte_array_from_slice(&bytes).ok().map(|a|a.into_raw())
+ })).ok().flatten().unwrap_or(std::ptr::null_mut())
+}
+
+/// Block models for the shape mesher, installed once by Java (see shapes.rs for the table format).
+/// Until one is installed, buildShapeMesh returns null and Java keeps the vanilla path.
+static SHAPE_REGISTRY: std::sync::RwLock<Option<crate::shapes::Registry>> = std::sync::RwLock::new(None);
+
+#[no_mangle]
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_setShapeRegistry(env:JNIEnv,_class:JClass,table:jni::objects::JByteArray)->jni::sys::jboolean {
+ std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+  let bytes=env.convert_byte_array(&table).ok()?;
+  let registry=crate::shapes::parse_registry(&bytes).ok()?;
+  *SHAPE_REGISTRY.write().ok()?=Some(registry);
+  Some(1)
+ })).ok().flatten().unwrap_or(0)
+}
+
+/// Shape-aware mesh (see shapes.rs). Blocks hold block state ids, halo the six neighbour planes.
+#[no_mangle]
+pub extern "system" fn Java_dev_zexora_engine_NativeBridge_buildShapeMesh(env:JNIEnv,_class:JClass,blocks:JShortArray,halo:JShortArray)->jni::sys::jbyteArray {
+ std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+  if env.get_array_length(&blocks).ok()? as usize != crate::VOLUME{return None;}
+  let mut data=[0i16;crate::VOLUME];
+  env.get_short_array_region(&blocks,0,&mut data).ok()?;
+  let planes=6*crate::SIDE*crate::SIDE;
+  if env.get_array_length(&halo).ok()? as usize != planes{return None;}
+  let mut neighbors=vec![0i16;planes];
+  env.get_short_array_region(&halo,0,&mut neighbors).ok()?;
+  let guard=SHAPE_REGISTRY.read().ok()?;
+  let registry=guard.as_ref()?;
+  let blocks16:Vec<u16>=data.iter().map(|&v|v as u16).collect();
+  let halo16:Vec<u16>=neighbors.iter().map(|&v|v as u16).collect();
+  let mesh=crate::shapes::mesh_shapes(&blocks16,&halo16,registry).ok()?;
+  env.byte_array_from_slice(&crate::shapes::to_bytes(&mesh)).ok().map(|a|a.into_raw())
+ })).ok().flatten().unwrap_or(std::ptr::null_mut())
+}

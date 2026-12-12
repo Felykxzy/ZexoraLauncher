@@ -62,3 +62,6 @@ flatbuild
 
 # Snap
 *.snap
+
+# Rust build output
+engine/target/

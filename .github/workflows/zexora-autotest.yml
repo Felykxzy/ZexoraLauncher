@@ -1,7 +1,7 @@
 name: Zexora Engine AutoTest
 on:
   push:
-    branches: [experimental/zexora-engine]
+    branches: [experimental/zexora-engine, experimental/zexora-renderer-alpha3]
     paths: ['engine/**', '.github/workflows/zexora-autotest.yml']
   workflow_dispatch:
 permissions:
@@ -11,11 +11,109 @@ concurrency:
   cancel-in-progress: true
 jobs:
   client-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Vanilla reference: engine switched off entirely, used to compare the picture.
+          - experimental: 'false'
+            alpha3: '0'
+            replacement: '0'
+          - experimental: 'true'
+            alpha3: '0'
+            replacement: '0'
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '0'
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+          # Shape mesher: model-driven geometry from the Java-built registry; must upload at least one shape section.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '1'
+          # Shape mesher with cutout (leaves, grass, flowers) and biome tint; compared with vanilla like the row above.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '2'
+          # Everything: cutout plus translucent blocks (glass). Fluids always stay vanilla.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '3'
+          # Diagnosis: everything plus partial models (stairs, slabs, snow layers) in the opaque layer.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '4'
+          # Bisect for the partial-model holes (diagnostic rows, printed by the compare job, never gating).
+          # Results so far: winding keep and back-face culling off changed nothing, and no GPU upload was lost.
+          # 5: partial solid models only (no cross plants).
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '5'
+          # 6: partial cutout models only (cross plants, tints).
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '6'
+          # Finding: holes need partial solid AND partial cutout together (rows 5 and 6 alone are fine).
+          # 7 and 8: row 4 with the cutout / translucent layer uploaded but NOT drawn. If the holes vanish,
+          # the cause is in drawing that layer, not in its geometry.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '7'
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '8'
+          # 9: row 4 with vanilla terrain also drawn under the native mesh. If holes vanish, the native mesh is incomplete.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '9'
+          # 10: row 4, but plants are removed from the mesher input of native sections (sections stay native).
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '10'
+          # 11: row 4 with native snow layers ON (ZEXORA_SNOW_NATIVE=1). Diagnostic: reproduces the 37-42 % holes. Row 4 is the default (snow on vanilla).
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '11'
+          # 13: row 4 (partial models) plus native water and lava (ZEXORA_FLUIDS=1). Diagnostic until verified.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '13'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
       ZEXORA_AUTOTEST: '1'
+      ZEXORA_EXPERIMENTAL: ${{ matrix.experimental }}
+      ZEXORA_EXPECT_PROBE: ${{ matrix.experimental == 'true' && 'PROBE_OK' || 'DISABLED' }}
+      ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
+      ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
+      ZEXORA_SHAPES: ${{ matrix.shapes && '1' || '0' }}
+      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3' || (matrix.shapes == '4' || matrix.shapes == '13') || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || '0' }}
+      ZEXORA_SHAPES_TRANSLUCENT: ${{ (matrix.shapes == '3' || (matrix.shapes == '4' || matrix.shapes == '13') || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || '0' }}
+      ZEXORA_SHAPES_PARTIAL: ${{ ((matrix.shapes == '4' || matrix.shapes == '13') || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || matrix.shapes == '5' && 'opaque' || matrix.shapes == '6' && 'cutout' || '0' }}
+      ZEXORA_SHAPES_WINDING: ''
+      ZEXORA_SHAPES_NOCULL: '0'
+      ZEXORA_SHAPES_NO_CUTOUT_DRAW: ${{ matrix.shapes == '7' && '1' || '0' }}
+      ZEXORA_SHAPES_NO_TRANSLUCENT_DRAW: ${{ matrix.shapes == '8' && '1' || '0' }}
+      ZEXORA_SHAPES_VANILLA_ALSO: ${{ matrix.shapes == '9' && '1' || '0' }}
+      ZEXORA_DIAG_STRIP: ${{ matrix.shapes == '10' && 'cutout' || '' }}
+      ZEXORA_SNOW_NATIVE: ${{ matrix.shapes == '11' && '1' || '0' }}
+      ZEXORA_SNOW_LOG: ${{ matrix.shapes == '11' && '1' || '0' }}
+      ZEXORA_FLUIDS: ${{ matrix.shapes == '13' && '1' || '0' }}
+      ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
     steps:
@@ -39,7 +137,7 @@ jobs:
       - name: Prepare native probe
         run: |
           cp engine/target/release/libzexora_native.so engine/client/run/zexora-native/
-          printf 'preset=BALANCED\nexperimental=true\n' > engine/client/run/config/zexora-engine.properties
+          printf 'preset=BALANCED\nexperimental=%s\n' "$ZEXORA_EXPERIMENTAL" > engine/client/run/config/zexora-engine.properties
           # Skip the first-launch accessibility screen so the test reaches the title screen.
           printf 'onboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\n' > engine/client/run/options.txt
       - name: Launch Minecraft and verify startup
@@ -67,14 +165,61 @@ jobs:
           for i in $(seq 1 180); do
             if ! kill -0 "$game_pid" 2>/dev/null; then echo 'Client exited prematurely'; for crash in engine/client/run/crash-reports/*.txt; do if [ -f "$crash" ]; then head -n 100 "$crash"; fi; done; head -n 160 autotest/client-console.log; tail -n 80 autotest/client-console.log; if [ -f "$log" ]; then tail -n 150 "$log"; fi; exit 1; fi
             if [ -f "$log" ] && grep -q 'Native mesh probe: FALLBACK' "$log"; then echo 'JNI or wgpu probe failed'; exit 1; fi
-            if [ -f "$log" ] && grep -q 'Native mesh probe: PROBE_OK' "$log" && grep -q 'Created:.*textures/atlas/blocks.png' "$log"; then
+            if [ -f "$log" ] && grep -q "Native mesh probe: $ZEXORA_EXPECT_PROBE" "$log" && grep -q 'Created:.*textures/atlas/blocks.png' "$log"; then
               sleep 5
               import -window root autotest/minecraft.png
               # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
               for attempt in $(seq 1 90); do
-                if grep -q 'joined the game' "$log" && grep -q 'Zexora AutoTest: chunk draw OK' "$log"; then
-                  import -window root autotest/world.png
+                if grep -q 'joined the game' "$log" && [ "$(grep -c 'Zexora AutoTest: comparison shot saved' "$log")" -ge 5 ] && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
+                  for scene in 0 1 2 3 4 5; do
+                    if [ ! -s "autotest/world-$scene.png" ]; then echo "game did not save comparison shot $scene"; exit 1; fi
+                  done
+                  echo "DIAG shot: $(grep -o 'Zexora AutoTest: camera at shot[^\r]*' "$log" | head -1)"
+                  echo "DIAG camera: $(grep -o 'Zexora AutoTest: camera fixed[^\r]*' "$log" | head -1)"
+                  echo "DIAG ready: $(grep -c 'Zexora AutoTest: world ready' "$log")"
                   if grep -Ei 'OpenGL preview failed|Mixin apply failed|Reported exception' "$log"; then exit 1; fi
+                  if [ "$ZEXORA_NATIVE_REPLACEMENT" = 1 ] && [ "$ZEXORA_EXPERIMENTAL" = true ]; then
+                    grep -o 'bound GL texture=[0-9]* atlas GL texture=[0-9]*' "$log" | head -2 || true
+                    if ! grep -q 'Zexora AutoTest: native replacement draw OK' "$log"; then
+                      echo '--- native replacement did not draw; log context ---'
+                      grep -n -A30 'Native replacement disabled' "$log" | head -80 || true
+                      exit 1
+                    fi
+                  fi
+                  if [ "$ZEXORA_SHAPES" != 0 ]; then
+                    if ! grep -q 'Zexora Shapes: registry installed' "$log"; then echo '--- shape registry was not installed ---'; grep -n 'Zexora Shapes' "$log" | head -20 || true; exit 1; fi
+                    if ! grep -q 'Zexora AutoTest: shape section uploaded' "$log"; then echo '--- no shape section was uploaded ---'; grep -n 'Zexora Shapes\|Zexora AutoTest' "$log" | head -40 || true; exit 1; fi
+                  fi
+                  # Coverage and fallback. The last stats line is cumulative: nativeDraws counts sections drawn natively.
+                  stats=$(grep 'Zexora Benchmark: stats' "$log" | tail -1 || true)
+                  echo "REJECTS row shapes=$ZEXORA_SHAPES: $(grep 'Zexora Benchmark: rejects' "$log" | tail -1 || true)"
+                  echo "CUBES row shapes=$ZEXORA_SHAPES partial=$ZEXORA_SHAPES_PARTIAL: $(grep 'Zexora Shapes: full cube blocks' "$log" | tail -1 | sed 's/.*full cube blocks = //' || true)"
+                  echo "COVERAGE row experimental=$ZEXORA_EXPERIMENTAL alpha3=$ZEXORA_ALPHA3 replacement=$ZEXORA_NATIVE_REPLACEMENT shapes=$ZEXORA_SHAPES cutout=$ZEXORA_SHAPES_CUTOUT: ${stats:-no stats line}"
+                  diag=$(grep -a 'Zexora Diag:' "$log" | tail -1 | tr -d '\r' | sed 's/.*Zexora Diag: //' || true)
+                  echo "DIAGNOSIS row shapes=$ZEXORA_SHAPES partial=$ZEXORA_SHAPES_PARTIAL winding=${ZEXORA_SHAPES_WINDING:-dir} nocull=$ZEXORA_SHAPES_NOCULL: $diag"
+                  echo "FLUIDS row fluids=$ZEXORA_FLUIDS: $(grep -a 'Zexora Fluids:' "$log" | tail -1 | sed 's/.*Zexora Fluids: //' || true)"
+                  if [ "$ZEXORA_SNOW_LOG" = 1 ]; then grep -a "Zexora Snow:" "$log" | tr -d '\r' | sed 's/.*Zexora Snow: /SNOW /' | sort -u | head -20; fi
+                  if [ "$ZEXORA_SHAPES" != 0 ] && ! echo "$stats" | grep -qE 'nativeDraws=[1-9]'; then
+                    echo '--- shape row drew no native sections (coverage is zero) ---'; exit 1
+                  fi
+                  if [ "$ZEXORA_NATIVE_REPLACEMENT" = 0 ] && echo "$stats" | grep -qE 'nativeDraws=[1-9]'; then
+                    echo '--- vanilla fallback row drew native sections ---'; exit 1
+                  fi
+                  # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
+                  # All four scenes, small, so a human can see where a row differs from vanilla (see the compare job).
+                  for scene in 0 1 2 3 4 5; do
+                    f="autotest/world-$scene.png"
+                    [ -f "$f" ] || continue
+                    convert "$f" -resize 480x270 -quality 55 "autotest/small-$scene.jpg"
+                    echo "ZSHOT_BEGIN scene=$scene $ZEXORA_EXPERIMENTAL $ZEXORA_ALPHA3 $ZEXORA_NATIVE_REPLACEMENT shapes=$ZEXORA_SHAPES cutout=$ZEXORA_SHAPES_CUTOUT translucent=$ZEXORA_SHAPES_TRANSLUCENT"
+                    base64 -w0 "autotest/small-$scene.jpg" | fold -w 1000 | while IFS= read -r chunk; do echo "ZSHOT $chunk"; done
+                    echo "ZSHOT_END"
+                  done
+                  if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: JNI boundary mutation checks OK' "$log" || exit 1; fi
+                  if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: replacement policy checks OK' "$log" || exit 1; fi
+                  if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: invalidation boundary checks OK' "$log" || exit 1; fi
+                  if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: vertex lighting checks OK' "$log" || exit 1; fi
+                  if [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: face winding checks OK' "$log" || exit 1; fi
                   exit 0
                 fi
                 kill -0 "$game_pid" || exit 1
@@ -83,7 +228,7 @@ jobs:
               done
               import -window root autotest/world-timeout.png || true
               echo '--- all AutoTest lines (first 80) ---'
-              grep -n 'Zexora AutoTest' "$log" | grep -v 'render thread at' | head -80 || true
+              grep -nE 'Zexora AutoTest|Zexora Alpha3|Native mesh probe|OpenGL preview failed' "$log" | grep -v 'render thread at' | head -80 || true
               tail -n 60 "$log"
               echo 'World entry or native draw not verified'; exit 1
             fi
@@ -95,9 +240,110 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: zexora-autotest-report
+          name: zexora-autotest-report-${{ matrix.experimental }}-${{ matrix.alpha3 }}-${{ matrix.replacement }}-${{ matrix.shapes || '0' }}${{ job.status != 'success' && '-failed' || '' }}
           path: |
             autotest/
             engine/client/run/logs/
             engine/client/run/crash-reports/
           if-no-files-found: warn
+
+  # Picture check: the shape row must look like the vanilla row (same seed, same camera).
+  # Gates only on gross failure (missing terrain, wrong colours); the number is printed for review.
+  compare-screenshots:
+    needs: client-smoke
+    if: always() && needs.client-smoke.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-false-0-0-0
+          path: cmp/vanilla
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-1
+          path: cmp/shapes
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-2
+          path: cmp/cutout
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-3
+          path: cmp/translucent
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-4
+          path: cmp/partial
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-5
+          path: cmp/diag-opaque-only
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-6
+          path: cmp/diag-cutout-only
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-7
+          path: cmp/diag-nocutdraw
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-8
+          path: cmp/diag-notransdraw
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-9
+          path: cmp/diag-vanilla-also
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-10
+          path: cmp/diag-strip-plants
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-11
+          path: cmp/diag-snow-native
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-13
+          path: cmp/diag-fluids
+      - name: Install ImageMagick
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y imagemagick && break
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+          done
+          command -v compare
+      - name: Compare vanilla and shape screenshots
+        run: |
+          set -e
+          fail=0
+          # gate=1 rows must pass. gate=0 rows are diagnostic: their numbers are printed, they never fail the job.
+          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-snow-native:0 diag-fluids:0; do
+            row=${entry%%:*}; gate=${entry##*:}
+            for scene in 0 1 2 3 4 5; do
+              v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
+              s=$(find "cmp/$row" -name "world-$scene.png" | head -1)
+              if [ -z "$v" ] || [ -z "$s" ]; then echo "missing $row scene $scene screenshot"; exit 1; fi
+              mae=$(compare -metric MAE "$v" "$s" null: 2>&1 || true)
+              norm=$(echo "$mae" | sed -n 's/.*(\([0-9.e+-]*\)).*/\1/p')
+              if [ -z "$norm" ]; then echo "$row scene $scene: could not read MAE"; exit 1; fi
+              echo "$row scene $scene: MAE vanilla vs $row = $mae"
+              # 0.15 of full range is far beyond timing or antialiasing noise; it only catches gross breakage.
+              if ! python3 -c "import sys; sys.exit(0 if float('$norm')<=0.15 else 1)"; then
+                echo "$row scene $scene differs grossly (normalized MAE $norm > 0.15)"
+                [ "$gate" = 1 ] && fail=1
+              fi
+              # Local check: share of pixels that differ clearly (10% fuzz). Holes and missing faces change many
+              # pixels, while a small global shift can hide them in the average above.
+              ae=$(compare -metric AE -fuzz 10% "$v" "$s" null: 2>&1 || true)
+              total=$(identify -format '%[fx:w*h]' "$v")
+              frac=$(python3 -c "import re,sys; m=re.match(r'\s*([0-9.e+]+)', '$ae'); print(float(m.group(1))/$total if m else 1.0)")
+              echo "$row scene $scene: differing pixels (10% fuzz) = $frac of the picture"
+              if ! python3 -c "import sys; sys.exit(0 if float('$frac')<=${AE_MAX:-0.20} else 1)"; then
+                echo "$row scene $scene: too many differing pixels ($frac > ${AE_MAX:-0.20})"
+                [ "$gate" = 1 ] && fail=1
+              fi
+            done
+          done
+          exit $fail
