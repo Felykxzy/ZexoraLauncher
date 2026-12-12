@@ -111,13 +111,20 @@ public final class WorldMeshPreview {
   var fluid=fluidCache.get(key);
   if(buffer==null&&cutout==null&&translucent==null&&fluid==null)return false;
   if(buffer==null)DIAG_DRAW_MISSING_OPAQUE.incrementAndGet();
-  if(STONE_DEBUG&&key.x()==0&&key.y()==256&&key.z()==0&&STAGE_DRAW_LOGS.getAndIncrement()<3)org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info(
-    "Zexora Stage: draw section=({},{},{}) opaqueBuffer={} cutoutBuffer={} translucentBuffer={} fluidBuffer={} cutoutDrawn={} fluidDrawn={} translucentDrawn={} cullEnabled={} frontFace={} cullMode={} modelDet={} projDet={}",
-    key.x(),key.y(),key.z(),buffer!=null,cutout!=null,translucent!=null,fluid!=null,cutout!=null&&!NO_CUTOUT_DRAW,fluid!=null&&!NO_TRANSLUCENT_DRAW&&!FLUID_NODRAW,translucent!=null&&!NO_TRANSLUCENT_DRAW,
+  var stageCount=STONE_DEBUG?STAGE_KEYS.get(key):null;
+  if(stageCount!=null&&stageCount.getAndIncrement()<2){
+   var bb=OPAQUE_BOUNDS.get(key);
+   var eye=new org.joml.Vector4f();
+   // Where the section's opaque centre ends up: model matrix applied to the world-space vertex position that was uploaded.
+   if(bb!=null)new Matrix4f(view).translate(x,y,z).transform(new org.joml.Vector4f((bb[0]+bb[3])/2,(bb[1]+bb[4])/2,(bb[2]+bb[5])/2,1f),eye);
+   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info(
+    "Zexora Geometry: section=({},{},{}) uploadedWorldBounds={} translate=({},{},{}) camera=({},{},{}) opaqueCentreInEyeSpace=({},{},{}) cullEnabled={} frontFace={} cullMode={} modelDet={} projDet={}",
+    key.x(),key.y(),key.z(),bb==null?"none":java.util.Arrays.toString(bb),x,y,z,key.x()-x,key.y()-y,key.z()-z,eye.x,eye.y,eye.z,
     org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_CULL_FACE),
     org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_FRONT_FACE)==org.lwjgl.opengl.GL11.GL_CCW?"CCW":"CW",
     org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_CULL_FACE_MODE)==org.lwjgl.opengl.GL11.GL_BACK?"BACK":"OTHER",
     new Matrix4f(view).translate(x,y,z).determinant(),projection.determinant());
+  }
   boolean blended=false;
   var model=new Matrix4f(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
@@ -241,6 +248,8 @@ public final class WorldMeshPreview {
  static final boolean FLUID_NODRAW="1".equals(System.getenv("ZEXORA_FLUIDS_NODRAW"));
  static final boolean FLUID_NODEPTH="1".equals(System.getenv("ZEXORA_FLUIDS_NODEPTH"));
  static final boolean DEBUG_TINT_LEDGE="1".equals(System.getenv("ZEXORA_DEBUG_TINT_LEDGE"));
+ private static final java.util.concurrent.ConcurrentHashMap<GpuChunkCache.Key,float[]> OPAQUE_BOUNDS=new java.util.concurrent.ConcurrentHashMap<>();
+ private static final java.util.concurrent.ConcurrentHashMap<GpuChunkCache.Key,java.util.concurrent.atomic.AtomicInteger> STAGE_KEYS=new java.util.concurrent.ConcurrentHashMap<>();
  private static final java.util.concurrent.atomic.AtomicInteger STAGE_NOFLUID_LOGS=new java.util.concurrent.atomic.AtomicInteger();
  private static final java.util.concurrent.atomic.AtomicInteger STAGE_DRAW_LOGS=new java.util.concurrent.atomic.AtomicInteger();
  private static void stoneDiagnosis(Pending p,ShapeMesh m){
@@ -313,6 +322,7 @@ public final class WorldMeshPreview {
   long fluid=uploadFluids(p,key);
   // Comparison section: a native section without water (fluid == 0), logged the same way, up to three times.
   boolean stageSection=(p.x()==0&&p.y()==256&&p.z()==0)||(STONE_DEBUG&&fluid==0&&opaque>0&&STAGE_NOFLUID_LOGS.getAndIncrement()<3);
+  if(STONE_DEBUG&&stageSection)STAGE_KEYS.putIfAbsent(key,new java.util.concurrent.atomic.AtomicInteger());
   if(STONE_DEBUG&&stageSection)org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info(
     "Zexora Stage: upload section=({},{},{}) javaQuads opaque={} cutout={} translucent={} uploadedVerts opaque={} cutout={} translucent={} fluid={} inCache opaque={} fluid={} windingBad opaque={} cutout={} translucent={}",
     p.x(),p.y(),p.z(),m.indexCount(ShapeMesh.LAYER_OPAQUE)/6,m.indexCount(ShapeMesh.LAYER_CUTOUT)/6,m.indexCount(ShapeMesh.LAYER_TRANSLUCENT)/6,
@@ -357,6 +367,7 @@ public final class WorldMeshPreview {
   var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_TEXTURE_COLOR);
   long count=0;
   var du=new float[3];var dv=new float[3];var normal=new float[3];
+  float[] bounds=STONE_DEBUG?new float[]{1e9f,1e9f,1e9f,-1e9f,-1e9f,-1e9f}:null;
   for(int i=0;i<n;i++){
    int v=m.index(ShapeMesh.LAYER_OPAQUE,i);
    if(v<0||v>=m.vertexCount())DIAG_BAD_INDEX.incrementAndGet();
@@ -374,8 +385,13 @@ public final class WorldMeshPreview {
    if(du[0]*du[0]+du[1]*du[1]+du[2]*du[2]<1e-8f||dv[0]*dv[0]+dv[1]*dv[1]+dv[2]*dv[2]<1e-8f)DIAG_DEGENERATE.incrementAndGet();
    int light=VertexLighting.sample(p.world(),p.x()+lx,p.y()+ly,p.z()+lz,normal[0],normal[1],normal[2],du,dv,1,1,cu,cv);
    builder.vertex(p.x()+lx,p.y()+ly,p.z()+lz).texture(m.vertexFloat(v,6),m.vertexFloat(v,7)).color(light,light,light,255);
+   if(bounds!=null){
+    float[] w={p.x()+lx,p.y()+ly,p.z()+lz};
+    for(int k=0;k<3;k++){bounds[k]=Math.min(bounds[k],w[k]);bounds[3+k]=Math.max(bounds[3+k],w[k]);}
+   }
    count++;
   }
+  if(bounds!=null)OPAQUE_BOUNDS.put(key,bounds);
   var built=builder.endNullable();
   if(built==null)return 0;
   var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
