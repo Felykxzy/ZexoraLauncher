@@ -74,6 +74,7 @@ public final class WorldMeshPreview {
  // Diagnosis only: draw the native mesh AND vanilla terrain for claimed sections. If holes vanish, the native mesh is incomplete.
  public static final boolean VANILLA_ALSO="1".equals(System.getenv("ZEXORA_SHAPES_VANILLA_ALSO"));
  public static void statsTick(){
+  if(FLUIDS)org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Fluids: water quads={} lava quads={} fluidBytes={}",FluidMesher.WATER_QUADS.get(),FluidMesher.LAVA_QUADS.get(),fluidCache.used());
   if(!"1".equals(System.getenv("ZEXORA_BENCH")) && !"1".equals(System.getenv("ZEXORA_AUTOTEST")))return;
   long now=System.currentTimeMillis();
   if(now-lastStatsMillis<10000)return;

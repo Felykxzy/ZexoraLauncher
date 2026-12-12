@@ -171,7 +171,7 @@ jobs:
               # The mod presses Singleplayer and Create New World itself (see AutoTest.java).
               for attempt in $(seq 1 90); do
                 if grep -q 'joined the game' "$log" && [ "$(grep -c 'Zexora AutoTest: comparison shot saved' "$log")" -ge 5 ] && { if [ "$ZEXORA_EXPERIMENTAL" != true ]; then true; elif [ "$ZEXORA_ALPHA3" = 1 ]; then grep -q 'Zexora Alpha3: world GPU mutation checks OK' "$log"; else grep -q 'Zexora AutoTest: chunk draw OK' "$log"; fi; }; then
-                  for scene in 0 1 2 3 4; do
+                  for scene in 0 1 2 3 4 5; do
                     if [ ! -s "autotest/world-$scene.png" ]; then echo "game did not save comparison shot $scene"; exit 1; fi
                   done
                   echo "DIAG shot: $(grep -o 'Zexora AutoTest: camera at shot[^\r]*' "$log" | head -1)"
@@ -197,6 +197,7 @@ jobs:
                   echo "COVERAGE row experimental=$ZEXORA_EXPERIMENTAL alpha3=$ZEXORA_ALPHA3 replacement=$ZEXORA_NATIVE_REPLACEMENT shapes=$ZEXORA_SHAPES cutout=$ZEXORA_SHAPES_CUTOUT: ${stats:-no stats line}"
                   diag=$(grep -a 'Zexora Diag:' "$log" | tail -1 | tr -d '\r' | sed 's/.*Zexora Diag: //' || true)
                   echo "DIAGNOSIS row shapes=$ZEXORA_SHAPES partial=$ZEXORA_SHAPES_PARTIAL winding=${ZEXORA_SHAPES_WINDING:-dir} nocull=$ZEXORA_SHAPES_NOCULL: $diag"
+                  echo "FLUIDS row fluids=$ZEXORA_FLUIDS: $(grep -a 'Zexora Fluids:' "$log" | tail -1 | sed 's/.*Zexora Fluids: //' || true)"
                   if [ "$ZEXORA_SNOW_LOG" = 1 ]; then grep -a "Zexora Snow:" "$log" | tr -d '\r' | sed 's/.*Zexora Snow: /SNOW /' | sort -u | head -20; fi
                   if [ "$ZEXORA_SHAPES" != 0 ] && ! echo "$stats" | grep -qE 'nativeDraws=[1-9]'; then
                     echo '--- shape row drew no native sections (coverage is zero) ---'; exit 1
@@ -206,7 +207,7 @@ jobs:
                   fi
                   # Print a small copy of the picture so the log alone shows whether terrain is complete (holes, sky, colours).
                   # All four scenes, small, so a human can see where a row differs from vanilla (see the compare job).
-                  for scene in 0 1 2 3 4; do
+                  for scene in 0 1 2 3 4 5; do
                     f="autotest/world-$scene.png"
                     [ -f "$f" ] || continue
                     convert "$f" -resize 480x270 -quality 55 "autotest/small-$scene.jpg"
@@ -320,7 +321,7 @@ jobs:
           # gate=1 rows must pass. gate=0 rows are diagnostic: their numbers are printed, they never fail the job.
           for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-snow-native:0 diag-fluids:0; do
             row=${entry%%:*}; gate=${entry##*:}
-            for scene in 0 1 2 3 4; do
+            for scene in 0 1 2 3 4 5; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
               s=$(find "cmp/$row" -name "world-$scene.png" | head -1)
               if [ -z "$v" ] || [ -z "$s" ]; then echo "missing $row scene $scene screenshot"; exit 1; fi

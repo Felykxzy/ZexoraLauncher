@@ -143,9 +143,58 @@ public final class AutoTest {
             {0, 0, 180, -15},
             // Scene 4 is a showcase: one block of each partial, cutout and glass type on a stone platform in the air.
             {6.5, 0.5, 0, 40},
+            // Scene 5 is the fluid showcase (see buildFluidShowcase): looks down from the north edge at the pools.
+            {8.5, 14.5, 180, -35},
     };
     static final int LEAVES_SCENE = 3;
     static final int SHOWCASE_SCENE = 4;
+    static final int FLUID_SCENE = 5;
+    /**
+     * Fluid showcase on a stone platform at y = base (built fresh by every row): still water and lava pools with
+     * stone rims, a glass wall across the water, a submerged block, a waterfall off a ledge, and water on the chunk
+     * border at x = 16. Water and lava are placed as sources; the world makes the flow.
+     */
+    private static void buildFluidShowcase(net.minecraft.server.world.ServerWorld world, int base) {
+        var air = net.minecraft.block.Blocks.AIR.getDefaultState();
+        var stone = net.minecraft.block.Blocks.STONE.getDefaultState();
+        var water = net.minecraft.block.Blocks.WATER.getDefaultState();
+        var lava = net.minecraft.block.Blocks.LAVA.getDefaultState();
+        var glass = net.minecraft.block.Blocks.GLASS.getDefaultState();
+        var cobble = net.minecraft.block.Blocks.COBBLESTONE.getDefaultState();
+        for (int x = 0; x <= 19; x++)
+            for (int z = 0; z <= 15; z++) {
+                world.setBlockState(new net.minecraft.util.math.BlockPos(x, base, z), stone, 3);
+                for (int y = base + 1; y <= base + 10; y++)
+                    world.setBlockState(new net.minecraft.util.math.BlockPos(x, y, z), air, 3);
+            }
+        // Water pool x 1..6, z 1..6: stone floor at base+1, rim walls up to base+2, water source at base+2.
+        for (int x = 0; x <= 7; x++)
+            for (int z = 0; z <= 7; z++) {
+                boolean rim = x == 0 || x == 7 || z == 0 || z == 7;
+                var at = new net.minecraft.util.math.BlockPos(x, base + 1, z);
+                world.setBlockState(at, stone, 3);
+                if (rim) world.setBlockState(new net.minecraft.util.math.BlockPos(x, base + 2, z), stone, 3);
+                else world.setBlockState(new net.minecraft.util.math.BlockPos(x, base + 2, z), water, 3);
+            }
+        world.setBlockState(new net.minecraft.util.math.BlockPos(4, base + 2, 4), cobble, 3); // submerged block
+        for (int z = 1; z <= 6; z++) // glass wall across the water
+            world.setBlockState(new net.minecraft.util.math.BlockPos(3, base + 2, z), glass, 3);
+        // Lava pool x 9..13, z 1..5: same layout as the water pool.
+        for (int x = 8; x <= 14; x++)
+            for (int z = 0; z <= 6; z++) {
+                boolean rim = x == 8 || x == 14 || z == 0 || z == 6;
+                world.setBlockState(new net.minecraft.util.math.BlockPos(x, base + 1, z), stone, 3);
+                world.setBlockState(new net.minecraft.util.math.BlockPos(x, base + 2, z), rim ? stone : lava, 3);
+            }
+        // Waterfall: a stone ledge at y = base+5 with a water source on top; the water falls off the edge.
+        for (int x = 14; x <= 15; x++)
+            for (int z = 6; z <= 9; z++)
+                world.setBlockState(new net.minecraft.util.math.BlockPos(x, base + 5, z), stone, 3);
+        world.setBlockState(new net.minecraft.util.math.BlockPos(14, base + 6, 7), water, 3);
+        // Water across the chunk border at x = 16.
+        world.setBlockState(new net.minecraft.util.math.BlockPos(16, base + 2, 13), water, 3);
+        LOG.info("Zexora AutoTest: fluid showcase built at y={}", base + 1);
+    }
     /** Builds the showcase platform in clear air above the terrain: stone at base, one block per type at base + 1. */
     private static void buildShowcase(net.minecraft.server.world.ServerWorld world, int base) {
         var air = net.minecraft.block.Blocks.AIR.getDefaultState();
@@ -228,6 +277,10 @@ public final class AutoTest {
                 // A fixed height above all terrain, so every row builds and shoots the same scene.
                 int base = 200;
                 buildShowcase(world, base);
+                surface[0] = base + 1;
+            } else if (scene == FLUID_SCENE) {
+                int base = 260;
+                buildFluidShowcase(world, base);
                 surface[0] = base + 1;
             } else {
                 surface[0] = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,

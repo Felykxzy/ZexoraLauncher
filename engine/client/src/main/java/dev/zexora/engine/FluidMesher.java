@@ -24,6 +24,9 @@ import net.minecraft.client.color.world.BiomeColors;
  */
 public final class FluidMesher {
  private FluidMesher() {}
+ /** Quads emitted so far, per fluid (counted when a section is built). Shown in the stats log. */
+ public static final java.util.concurrent.atomic.AtomicLong WATER_QUADS = new java.util.concurrent.atomic.AtomicLong();
+ public static final java.util.concurrent.atomic.AtomicLong LAVA_QUADS = new java.util.concurrent.atomic.AtomicLong();
 
  /** Adds the fluid faces of one 16x16x16 section starting at world block (bx, by, bz). Returns the quad count. */
  public static int build(BlockRenderView world, int bx, int by, int bz, BufferBuilder out) {
@@ -35,7 +38,9 @@ public final class FluidMesher {
    if (fs.isEmpty()) continue;
    Fluid target = targetOf(fs.getFluid());
    if (target == null) continue;
-   quads += cell(world, pos.toImmutable(), fs, target, out);
+   int made = cell(world, pos.toImmutable(), fs, target, out);
+   quads += made;
+   (target == Fluids.WATER ? WATER_QUADS : LAVA_QUADS).addAndGet(made);
   }
   return quads;
  }
