@@ -100,9 +100,17 @@ public final class AutoTest {
                     final int s = scene;
                     if (!scenePlaced) {
                         scenePlaced = true;
+                        settleReset();
                         mc.execute(() -> placeForComparison(mc, s));
                         phaseAt = seconds + 4;
+                    } else if (!settled(mc) && settleWaited < SETTLE_MAX_SECONDS) {
+                        // Wait until the native sections and the terrain stop changing; a shot taken mid-build differs by chance.
+                        phaseAt = seconds + 1;
                     } else {
+                        if (settleStableSecs < SETTLE_STABLE_SECONDS)
+                            LOG.warn("Zexora AutoTest: scene {} not settled after {} s, shooting anyway", s, settleWaited);
+                        else
+                            LOG.info("Zexora AutoTest: scene {} settled after {} s, native sections={}", s, settleWaited, WorldMeshPreview.activeSections());
                         scenePlaced = false;
                         mc.execute(() -> saveComparisonShot(mc, s));
                         scene++;
@@ -303,6 +311,26 @@ public final class AutoTest {
         client.options.hudHidden = true;
         LOG.info("Zexora AutoTest: camera scene={} at {},{},{} yaw={} pitch={} hud=hidden", scene,
                 target[0], surface[0], target[1], target[2], target[3]);
+    }
+
+    private static final int SETTLE_STABLE_SECONDS = 3;
+    private static final int SETTLE_MAX_SECONDS = 30;
+    private static int settleActive = -1, settleStableSecs, settleWaited;
+
+    private static void settleReset() {
+        settleActive = -1;
+        settleStableSecs = 0;
+        settleWaited = 0;
+    }
+
+    /** Called once per second while a scene waits for its shot: true after the scene has stopped changing. */
+    private static boolean settled(MinecraftClient mc) {
+        int active = WorldMeshPreview.activeSections();
+        boolean terrainIdle = mc.worldRenderer != null && mc.worldRenderer.isTerrainRenderComplete();
+        settleStableSecs = (active == settleActive && terrainIdle) ? settleStableSecs + 1 : 0;
+        settleActive = active;
+        settleWaited++;
+        return settleStableSecs >= SETTLE_STABLE_SECONDS;
     }
 
     /**
