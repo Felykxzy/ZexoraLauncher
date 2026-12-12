@@ -174,9 +174,6 @@ public final class ShapeRegistry {
 
  /** A full block with exactly one quad per face. Only these mark the block as a culling cube. Null if not one. */
  private static Entry describeCube(BlockState state, BakedModel model, List<Identifier> textures, int layer) {
-  // Snow layers are never culling cubes. At height 8 the model is a full box, and treating it as a cube made the
-  // native render lose faces (autotest: 42 % holes as a cube, 0.03-0.9 % as a general model, rows 11 and 12).
-  if (state.getBlock() instanceof net.minecraft.block.SnowBlock) return null;
   if (!model.getQuads(state, null, Random.create()).isEmpty()) return null;
   var quads = new ArrayList<byte[]>(6);
   for (int face = 0; face < 6; face++) {
