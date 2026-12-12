@@ -134,9 +134,9 @@ public final class WorldMeshPreview {
     RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
     // Diagnosis (ZEXORA_DEBUG_TINT_LEDGE=1): tint the opaque geometry of the ledge section red, to see where it lands on screen.
     boolean tint=DEBUG_TINT_LEDGE&&key.x()==0&&key.y()==256&&key.z()==0;
-    if(tint)RenderSystem.setShaderColor(1f,0.15f,0.15f,1f);
+    if(tint){RenderSystem.setShaderColor(1f,0.15f,0.15f,1f);RenderSystem.disableDepthTest();}
     buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
-    if(tint)RenderSystem.setShaderColor(1f,1f,1f,1f);
+    if(tint){RenderSystem.setShaderColor(1f,1f,1f,1f);RenderSystem.enableDepthTest();}
    }
    if(cutout!=null||translucent!=null){
     // Cutout and translucent use vanilla's shaders with the lightmap, so the lightmap must be enabled first.
