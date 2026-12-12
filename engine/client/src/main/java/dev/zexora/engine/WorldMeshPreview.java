@@ -235,7 +235,8 @@ public final class WorldMeshPreview {
    int n=m.indexCount(layer);
    for(int i=0;i<n;i+=6){
     int t=m.vertexTexture(m.index(layer,i));
-    String name=t>=0&&t<p.textures().size()?p.textures().get(t).toString():"index"+t;
+    var names=ShapeRegistry.installed().textures();
+    String name=t>=0&&t<names.size()?names.get(t).toString():"index"+t;
     perTexture.merge(name+"@L"+layer,1,Integer::sum);
    }
   }
