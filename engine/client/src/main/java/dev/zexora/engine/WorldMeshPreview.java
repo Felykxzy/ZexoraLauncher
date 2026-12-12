@@ -67,6 +67,8 @@ public final class WorldMeshPreview {
  // Diagnosis only: upload still happens, but the layer is not drawn. Shows whether the draw or the upload causes holes.
  static final boolean NO_CUTOUT_DRAW="1".equals(System.getenv("ZEXORA_SHAPES_NO_CUTOUT_DRAW"));
  static final boolean NO_TRANSLUCENT_DRAW="1".equals(System.getenv("ZEXORA_SHAPES_NO_TRANSLUCENT_DRAW"));
+ // Diagnosis only: draw the native mesh AND vanilla terrain for claimed sections. If holes vanish, the native mesh is incomplete.
+ public static final boolean VANILLA_ALSO="1".equals(System.getenv("ZEXORA_SHAPES_VANILLA_ALSO"));
  public static void statsTick(){
   if(!"1".equals(System.getenv("ZEXORA_BENCH")) && !"1".equals(System.getenv("ZEXORA_AUTOTEST")))return;
   long now=System.currentTimeMillis();

@@ -45,7 +45,7 @@ public abstract class WorldPreviewMixin {
    long drawStart=EngineProfiler.start();
    boolean drawn=WorldMeshPreview.drawClaimed(key,zexora$view,zexora$projection,(float)(key.x()-zexora$camX),(float)(key.y()-zexora$camY),(float)(key.z()-zexora$camZ));
    EngineProfiler.end(EngineProfiler.Stage.DRAW,drawStart);
-   if(drawn)return;
+   if(drawn&&!WorldMeshPreview.VANILLA_ALSO)return;
    buffer.bind(); // our draw rebinds its own buffer, so restore vanilla's before falling back
   }
   if(zexora$solid)WorldMeshPreview.VANILLA_SOLID.incrementAndGet();
