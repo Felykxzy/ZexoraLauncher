@@ -3,7 +3,7 @@ import java.nio.file.*;
 import java.io.*;
 import java.util.Properties;
 import net.fabricmc.loader.api.FabricLoader;
-public record EngineSettings(Preset preset, Mode mode) {
+public record EngineSettings(Preset preset, Mode mode, boolean probe) {
  public enum Preset {
  PERFORMANCE(8,256), BALANCED(12,512), QUALITY(20,1024);
  public final int distance, budgetMiB;
@@ -17,13 +17,25 @@ public record EngineSettings(Preset preset, Mode mode) {
  public enum Mode { VANILLA, NATIVE, EXPERIMENTAL;
   public Mode next(){return values()[(ordinal()+1)%values().length];}
  }
- /** Native probe and native terrain follow the mode; there is no separate switch any more. */
- public boolean experimental(){return mode!=Mode.VANILLA;}
+ public EngineSettings(Preset preset, Mode mode) {this(preset, mode, mode != Mode.VANILLA);}
+ /** The native probe (loads the native library and checks it) runs in every mode except Vanilla. */
+ public boolean experimental(){return probe;}
  public boolean nativeReplace(){return mode!=Mode.VANILLA;}
  private static Path path(){return FabricLoader.getInstance().getConfigDir().resolve("zexora-engine.properties");}
  public static EngineSettings load(){
   Properties p=new Properties();
-  try(var in=Files.newInputStream(path())){p.load(in);return new EngineSettings(Preset.valueOf(p.getProperty("preset","BALANCED")),Mode.valueOf(p.getProperty("mode","VANILLA")));}
+  try(var in=Files.newInputStream(path())){
+   p.load(in);
+   Preset preset=Preset.valueOf(p.getProperty("preset","BALANCED"));
+   // Files written before modes existed (CI and the benchmark write them) have only the probe and terrain switches.
+   if(p.containsKey("mode")) {
+    Mode mode=Mode.valueOf(p.getProperty("mode"));
+    return new EngineSettings(preset,mode,mode!=Mode.VANILLA);
+   }
+   boolean probe=Boolean.parseBoolean(p.getProperty("experimental","false"));
+   Mode mode=Boolean.parseBoolean(p.getProperty("nativeReplace","false"))?Mode.NATIVE:Mode.VANILLA;
+   return new EngineSettings(preset,mode,probe);
+  }
   catch(IOException|IllegalArgumentException e){return new EngineSettings(Preset.BALANCED,Mode.VANILLA);}
  }
  private static volatile Mode startupMode;
