@@ -212,6 +212,7 @@ jobs:
                   echo "DIAGNOSIS row shapes=$ZEXORA_SHAPES partial=$ZEXORA_SHAPES_PARTIAL winding=${ZEXORA_SHAPES_WINDING:-dir} nocull=$ZEXORA_SHAPES_NOCULL: $diag"
                   echo "FLUIDS row fluids=$ZEXORA_FLUIDS: $(grep -a 'Zexora Fluids:' "$log" | tail -1 | sed 's/.*Zexora Fluids: //' || true)"
                   if [ "$ZEXORA_FLUIDS_DEBUG" = 1 ]; then grep -a 'Zexora Stone:' "$log" | tr -d '\r' | sed 's/.*Zexora Stone: /STONE /' | sort -u | head -5; fi
+                  if [ "$ZEXORA_FLUIDS_DEBUG" = 1 ]; then grep -a 'Zexora Stage:' "$log" | tr -d '\r' | sed 's/.*Zexora Stage: /STAGE /' | sort -u | head -8; fi
                   if [ "$ZEXORA_SNOW_LOG" = 1 ]; then grep -a "Zexora Snow:" "$log" | tr -d '\r' | sed 's/.*Zexora Snow: /SNOW /' | sort -u | head -20; fi
                   if [ "$ZEXORA_SHAPES" != 0 ] && ! echo "$stats" | grep -qE 'nativeDraws=[1-9]'; then
                     echo '--- shape row drew no native sections (coverage is zero) ---'; exit 1

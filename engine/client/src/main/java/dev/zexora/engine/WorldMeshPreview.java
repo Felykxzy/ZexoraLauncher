@@ -109,6 +109,10 @@ public final class WorldMeshPreview {
   var fluid=fluidCache.get(key);
   if(buffer==null&&cutout==null&&translucent==null&&fluid==null)return false;
   if(buffer==null)DIAG_DRAW_MISSING_OPAQUE.incrementAndGet();
+  if(STONE_DEBUG&&key.x()==0&&key.y()==256&&key.z()==0&&STAGE_DRAW_LOGS.getAndIncrement()<3)org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info(
+    "Zexora Stage: draw section=({},{},{}) opaqueBuffer={} cutoutBuffer={} translucentBuffer={} fluidBuffer={} cutoutDrawn={} fluidDrawn={} translucentDrawn={} view=[{}]",
+    key.x(),key.y(),key.z(),buffer!=null,cutout!=null,translucent!=null,fluid!=null,cutout!=null&&!NO_CUTOUT_DRAW,fluid!=null&&!NO_TRANSLUCENT_DRAW&&!FLUID_NODRAW,translucent!=null&&!NO_TRANSLUCENT_DRAW,
+    projection.toString());
   boolean blended=false;
   var model=new Matrix4f(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
@@ -227,6 +231,7 @@ public final class WorldMeshPreview {
  /** Bisect switches for the fluid draw (diagnosis only; defaults keep the normal path). */
  static final boolean FLUID_NODRAW="1".equals(System.getenv("ZEXORA_FLUIDS_NODRAW"));
  static final boolean FLUID_NODEPTH="1".equals(System.getenv("ZEXORA_FLUIDS_NODEPTH"));
+ private static final java.util.concurrent.atomic.AtomicInteger STAGE_DRAW_LOGS=new java.util.concurrent.atomic.AtomicInteger();
  private static void stoneDiagnosis(Pending p,ShapeMesh m){
   var stone=net.minecraft.block.Blocks.STONE;
   int worldStone=0;
@@ -257,6 +262,10 @@ public final class WorldMeshPreview {
   long cutout=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_CUTOUT,cutoutCache);
   long translucent=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_TRANSLUCENT,translucentCache);
   long fluid=uploadFluids(p,key);
+  if(STONE_DEBUG&&p.x()==0&&p.y()==256&&p.z()==0)org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info(
+    "Zexora Stage: upload section=({},{},{}) javaQuads opaque={} cutout={} translucent={} uploadedVerts opaque={} cutout={} translucent={} fluid={} inCache opaque={} fluid={}",
+    p.x(),p.y(),p.z(),m.indexCount(ShapeMesh.LAYER_OPAQUE)/6,m.indexCount(ShapeMesh.LAYER_CUTOUT)/6,m.indexCount(ShapeMesh.LAYER_TRANSLUCENT)/6,
+    opaque,cutout,translucent,fluid,cache.contains(key),fluidCache.contains(key));
   DIAG_SECTIONS.incrementAndGet();
   DIAG_QUADS.addAndGet((m.indexCount(ShapeMesh.LAYER_OPAQUE)+m.indexCount(ShapeMesh.LAYER_CUTOUT)+m.indexCount(ShapeMesh.LAYER_TRANSLUCENT))/6);
   DIAG_VERTICES.addAndGet(opaque+cutout+translucent);
