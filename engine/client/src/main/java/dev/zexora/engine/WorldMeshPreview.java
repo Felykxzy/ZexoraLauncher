@@ -62,7 +62,7 @@ public final class WorldMeshPreview {
  public static final java.util.concurrent.atomic.AtomicLong CLAIMS=new java.util.concurrent.atomic.AtomicLong(),NOT_READY=new java.util.concurrent.atomic.AtomicLong(),NATIVE_DRAWS=new java.util.concurrent.atomic.AtomicLong(),VANILLA_SOLID=new java.util.concurrent.atomic.AtomicLong();
  private static long lastStatsMillis;
  // Diagnosis: geometry sizes that reached the GPU, per layer (quads, vertices, bytes uploaded).
- public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong(),DIAG_BAD_INDEX=new java.util.concurrent.atomic.AtomicLong(),DIAG_MAX_SECTION_INDICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_CLAIM_NO_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_STALE=new java.util.concurrent.atomic.AtomicLong(),DIAG_CLAIM_MISSING_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_DRAW_MISSING_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_CHECKED=new java.util.concurrent.atomic.AtomicLong(),DIAG_EMPTY_SECTION=new java.util.concurrent.atomic.AtomicLong();
+ public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong(),DIAG_BAD_INDEX=new java.util.concurrent.atomic.AtomicLong(),DIAG_MAX_SECTION_INDICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_CLAIM_NO_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_STALE=new java.util.concurrent.atomic.AtomicLong(),DIAG_CLAIM_MISSING_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_DRAW_MISSING_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_BAD_POSITION=new java.util.concurrent.atomic.AtomicLong(),DIAG_DEGENERATE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_CHECKED=new java.util.concurrent.atomic.AtomicLong(),DIAG_EMPTY_SECTION=new java.util.concurrent.atomic.AtomicLong();
  // Diagnosis only: turn off back-face culling in the shape draw to see whether holes are wrong-facing triangles.
  static final boolean NOCULL="1".equals(System.getenv("ZEXORA_SHAPES_NOCULL"));
  // Diagnosis only: upload still happens, but the layer is not drawn. Shows whether the draw or the upload causes holes.
@@ -78,7 +78,7 @@ public final class WorldMeshPreview {
   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} rejectedSections={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),rejectedCount,EngineRuntime.status());
   String reasons=rejectSummary();
   if(!reasons.isEmpty())org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: rejects {}",reasons);
-  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} lostUploads={} badIndex={} maxSectionIndices={} claimNoOpaque={} emptySections={} haloChecked={} haloStale={} claimMissingOpaque={} drawMissingOpaque={} nocull={} cacheUsed={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),DIAG_UPLOAD_LOST.get(),DIAG_BAD_INDEX.get(),DIAG_MAX_SECTION_INDICES.get(),DIAG_CLAIM_NO_OPAQUE.get(),DIAG_EMPTY_SECTION.get(),DIAG_HALO_CHECKED.get(),DIAG_HALO_STALE.get(),DIAG_CLAIM_MISSING_OPAQUE.get(),DIAG_DRAW_MISSING_OPAQUE.get(),NOCULL,cache.used());
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} lostUploads={} badIndex={} maxSectionIndices={} claimNoOpaque={} emptySections={} haloChecked={} haloStale={} claimMissingOpaque={} drawMissingOpaque={} badPosition={} degenerate={} nocull={} cacheUsed={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),DIAG_UPLOAD_LOST.get(),DIAG_BAD_INDEX.get(),DIAG_MAX_SECTION_INDICES.get(),DIAG_CLAIM_NO_OPAQUE.get(),DIAG_EMPTY_SECTION.get(),DIAG_HALO_CHECKED.get(),DIAG_HALO_STALE.get(),DIAG_CLAIM_MISSING_OPAQUE.get(),DIAG_DRAW_MISSING_OPAQUE.get(),DIAG_BAD_POSITION.get(),DIAG_DEGENERATE.get(),NOCULL,cache.used());
  }
  /** Records the block states that kept one section vanilla (one count per attempt). */
  public static void countRejects(java.util.Set<Integer> rawIds){
@@ -250,6 +250,9 @@ public final class WorldMeshPreview {
     normal[k]=m.vertexFloat(v,3+k);
    }
    float lx=m.vertexFloat(v,0),ly=m.vertexFloat(v,1),lz=m.vertexFloat(v,2);
+   // Diagnosis: a vertex must lie inside its block cell (0..1 in local units); du/dv must not be zero.
+   if(!(lx>=-0.01f&&lx<=1.01f&&ly>=-0.01f&&ly<=1.01f&&lz>=-0.01f&&lz<=1.01f))DIAG_BAD_POSITION.incrementAndGet();
+   if(du[0]*du[0]+du[1]*du[1]+du[2]*du[2]<1e-8f||dv[0]*dv[0]+dv[1]*dv[1]+dv[2]*dv[2]<1e-8f)DIAG_DEGENERATE.incrementAndGet();
    int light=VertexLighting.sample(p.world(),p.x()+lx,p.y()+ly,p.z()+lz,normal[0],normal[1],normal[2],du,dv,1,1,cu,cv);
    builder.vertex(p.x()+lx,p.y()+ly,p.z()+lz).texture(m.vertexFloat(v,6),m.vertexFloat(v,7)).color(light,light,light,255);
    count++;
