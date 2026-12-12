@@ -250,8 +250,8 @@ public final class WorldMeshPreview {
     normal[k]=m.vertexFloat(v,3+k);
    }
    float lx=m.vertexFloat(v,0),ly=m.vertexFloat(v,1),lz=m.vertexFloat(v,2);
-   // Diagnosis: a vertex must lie inside its block cell (0..1 in local units); du/dv must not be zero.
-   if(!(lx>=-0.01f&&lx<=1.01f&&ly>=-0.01f&&ly<=1.01f&&lz>=-0.01f&&lz<=1.01f))DIAG_BAD_POSITION.incrementAndGet();
+   // Diagnosis: section-local coordinates run 0..16; a vertex outside that box, or NaN, is a broken position.
+   if(!(lx>=-0.01f&&lx<=16.01f&&ly>=-0.01f&&ly<=16.01f&&lz>=-0.01f&&lz<=16.01f))DIAG_BAD_POSITION.incrementAndGet();
    if(du[0]*du[0]+du[1]*du[1]+du[2]*du[2]<1e-8f||dv[0]*dv[0]+dv[1]*dv[1]+dv[2]*dv[2]<1e-8f)DIAG_DEGENERATE.incrementAndGet();
    int light=VertexLighting.sample(p.world(),p.x()+lx,p.y()+ly,p.z()+lz,normal[0],normal[1],normal[2],du,dv,1,1,cu,cv);
    builder.vertex(p.x()+lx,p.y()+ly,p.z()+lz).texture(m.vertexFloat(v,6),m.vertexFloat(v,7)).color(light,light,light,255);
