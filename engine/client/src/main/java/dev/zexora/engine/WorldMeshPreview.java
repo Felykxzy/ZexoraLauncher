@@ -257,6 +257,27 @@ public final class WorldMeshPreview {
     perTexture.merge(name+"@L"+layer,1,Integer::sum);
    }
   }
+  // Faces by direction (+X,-X,+Y,-Y,+Z,-Z): expected from the world (stone face whose neighbour is not a full cube), and emitted by Rust (opaque layer, by normal).
+  int[] expected=new int[6],emitted=new int[6];
+  var dirs=new int[][]{{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+  for(int y=0;y<16;y++)for(int z=0;z<16;z++)for(int x=0;x<16;x++){
+   pos.set(p.x()+x,p.y()+y,p.z()+z);
+   if(!p.world().getBlockState(pos).isOf(stone))continue;
+   for(int d=0;d<6;d++){
+    var n=pos.add(dirs[d][0],dirs[d][1],dirs[d][2]);
+    if(!p.world().getBlockState(n).isOpaqueFullCube())expected[d]++;
+   }
+  }
+  int opaqueIndices=m.indexCount(ShapeMesh.LAYER_OPAQUE);
+  for(int i=0;i<opaqueIndices;i+=6){
+   int v=m.index(ShapeMesh.LAYER_OPAQUE,i);
+   float nx=m.vertexFloat(v,3),ny=m.vertexFloat(v,4),nz=m.vertexFloat(v,5);
+   if(nx>0.5f)emitted[0]++;else if(nx<-0.5f)emitted[1]++;
+   else if(ny>0.5f)emitted[2]++;else if(ny<-0.5f)emitted[3]++;
+   else if(nz>0.5f)emitted[4]++;else if(nz<-0.5f)emitted[5]++;
+  }
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Faces: section=({},{},{}) expected(+X,-X,+Y,-Y,+Z,-Z)={} emitted={}",
+    p.x(),p.y(),p.z(),java.util.Arrays.toString(expected),java.util.Arrays.toString(emitted));
   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Stone: section=({},{},{}) worldStoneBlocks={} quadsByTexture={}",
     p.x(),p.y(),p.z(),worldStone,perTexture);
  }
