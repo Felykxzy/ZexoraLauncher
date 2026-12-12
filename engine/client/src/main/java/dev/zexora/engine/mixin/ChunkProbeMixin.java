@@ -31,9 +31,9 @@ public abstract class ChunkProbeMixin {
  @Unique private int zexora$poll;
  @Unique private static final int SCAN_RADIUS=3, REJECT_TICKS=1200, NEAR_H=64, NEAR_V=32;
  @Unique private long zexora$resourceEpoch=-1;
- @Unique private static final boolean zexora$alpha3="1".equals(System.getenv("ZEXORA_ALPHA3"));
+ @Unique private static final boolean zexora$alpha3="1".equals(System.getenv("ZEXORA_ALPHA3"))||EngineSettings.nativeOn();
  // Shape mesher path (model-driven geometry). Needs the alpha3 path, which provides block-change invalidation.
- @Unique private static final boolean zexora$shapes=zexora$alpha3&&"1".equals(System.getenv("ZEXORA_SHAPES"));
+ @Unique private static final boolean zexora$shapes=zexora$alpha3&&EngineSettings.flag("ZEXORA_SHAPES",EngineSettings.nativeOn());
  @Unique private boolean zexora$shapeTried;
  @Inject(method="tick",at=@At("TAIL"))
  private void zexora$capture(CallbackInfo ci){

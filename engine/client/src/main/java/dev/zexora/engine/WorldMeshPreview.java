@@ -37,7 +37,7 @@ public final class WorldMeshPreview {
  private static final GpuChunkCache cutoutCache=new GpuChunkCache(128L*1024*1024);
  private static final GpuChunkCache translucentCache=new GpuChunkCache(128L*1024*1024);
  /** Native water and lava (FluidMesher). Off unless ZEXORA_FLUIDS=1; vanilla keeps fluid sections otherwise. */
- public static final boolean FLUIDS="1".equals(System.getenv("ZEXORA_FLUIDS"));
+ public static final boolean FLUIDS=EngineSettings.flag("ZEXORA_FLUIDS",EngineSettings.fluidsOn());
  private static final GpuChunkCache fluidCache=new GpuChunkCache(128L*1024*1024);
  /** How often each block state made a section stay vanilla (state name -> count), shown in the stats log. */
  private static final Map<String,Long> REJECT_REASONS=new HashMap<>();

@@ -39,16 +39,16 @@ public final class ShapeRegistry {
  private static final int LAYER_CUTOUT = 1;
  private static final int LAYER_TRANSLUCENT = 2;
  /** Cutout blocks (leaves, grass, flowers) and tinted quads are described only when this is set. */
- static final boolean CUTOUT = "1".equals(System.getenv("ZEXORA_SHAPES_CUTOUT"));
+ static final boolean CUTOUT = EngineSettings.flag("ZEXORA_SHAPES_CUTOUT", EngineSettings.nativeOn());
  /** Partial models (stairs, slabs) in the opaque layer. Off by default, see describe(). */
  // ZEXORA_SHAPES_PARTIAL: "1" = both layers, "opaque" = partial solid models only, "cutout" = partial cutout models only.
- static final String PARTIAL_MODE = System.getenv("ZEXORA_SHAPES_PARTIAL") == null ? "" : System.getenv("ZEXORA_SHAPES_PARTIAL");
+ static final String PARTIAL_MODE = System.getenv("ZEXORA_SHAPES_PARTIAL") != null ? System.getenv("ZEXORA_SHAPES_PARTIAL") : (EngineSettings.nativeOn() ? "1" : "");
  static final boolean PARTIAL_OPAQUE = PARTIAL_MODE.equals("1") || PARTIAL_MODE.equals("opaque");
  static final boolean PARTIAL_CUTOUT = PARTIAL_MODE.equals("1") || PARTIAL_MODE.equals("cutout");
  // Diagnosis only: partial quads keep the order from the model instead of being flipped by their face direction.
  static final boolean KEEP_WINDING = "keep".equals(System.getenv("ZEXORA_SHAPES_WINDING"));
  /** Translucent blocks (glass) are described only when this is set. Fluids are never described. */
- static final boolean TRANSLUCENT = "1".equals(System.getenv("ZEXORA_SHAPES_TRANSLUCENT"));
+ static final boolean TRANSLUCENT = EngineSettings.flag("ZEXORA_SHAPES_TRANSLUCENT", EngineSettings.nativeOn());
  /** 12 corner floats, 8 uv floats, then texture, layer, tint (u32) and cull (i32). */
  private static final int QUAD_BYTES = 12 * 4 + 8 * 4 + 4 * 4;
 

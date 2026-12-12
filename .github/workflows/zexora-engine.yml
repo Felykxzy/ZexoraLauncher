@@ -53,6 +53,16 @@ jobs:
           name: zexora-engine-${{ matrix.os }}
           path: dist/zexora-engine.zip
           if-no-files-found: error
+      # Windows only: a second instance that starts in Experimental. Both builds have the Vanilla / Native / Experimental switch in the menu.
+      - name: Package Windows Experimental start
+        if: matrix.os == 'windows-latest'
+        run: python engine/package_instance.py --mod engine/client/build/libs/zexora-engine-client-0.1.0.jar --native engine/target/release/${{ matrix.native }} --output dist/zexora-engine-experimental-start.zip --mode EXPERIMENTAL
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-latest'
+        with:
+          name: zexora-engine-windows-experimental-start
+          path: dist/zexora-engine-experimental-start.zip
+          if-no-files-found: error
 
   publish:
     if: github.ref == 'refs/heads/experimental/zexora-engine' && github.event_name == 'workflow_dispatch' && inputs.publish

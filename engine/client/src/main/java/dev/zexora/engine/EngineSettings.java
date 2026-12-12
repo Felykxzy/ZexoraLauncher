@@ -3,23 +3,55 @@ import java.nio.file.*;
 import java.io.*;
 import java.util.Properties;
 import net.fabricmc.loader.api.FabricLoader;
-public record EngineSettings(Preset preset, boolean experimental, boolean nativeReplace) {
+public record EngineSettings(Preset preset, Mode mode) {
  public enum Preset {
  PERFORMANCE(8,256), BALANCED(12,512), QUALITY(20,1024);
  public final int distance, budgetMiB;
  Preset(int distance,int budgetMiB){this.distance=distance;this.budgetMiB=budgetMiB;}
  }
+ /**
+  * VANILLA: the game's own renderer. NATIVE: native terrain with partial models, cutout and translucent layers
+  * (the configuration that passes the screenshot gates). EXPERIMENTAL: NATIVE plus native water and lava, which
+  * stays experimental until its checks pass.
+  */
+ public enum Mode { VANILLA, NATIVE, EXPERIMENTAL;
+  public Mode next(){return values()[(ordinal()+1)%values().length];}
+ }
+ /** Native probe and native terrain follow the mode; there is no separate switch any more. */
+ public boolean experimental(){return mode!=Mode.VANILLA;}
+ public boolean nativeReplace(){return mode!=Mode.VANILLA;}
  private static Path path(){return FabricLoader.getInstance().getConfigDir().resolve("zexora-engine.properties");}
  public static EngineSettings load(){
   Properties p=new Properties();
-  try(var in=Files.newInputStream(path())){p.load(in);return new EngineSettings(Preset.valueOf(p.getProperty("preset","BALANCED")),Boolean.parseBoolean(p.getProperty("experimental","false")),Boolean.parseBoolean(p.getProperty("nativeReplace","false")));}
-  catch(IOException|IllegalArgumentException e){return new EngineSettings(Preset.BALANCED,false,false);}
+  try(var in=Files.newInputStream(path())){p.load(in);return new EngineSettings(Preset.valueOf(p.getProperty("preset","BALANCED")),Mode.valueOf(p.getProperty("mode","VANILLA")));}
+  catch(IOException|IllegalArgumentException e){return new EngineSettings(Preset.BALANCED,Mode.VANILLA);}
+ }
+ private static volatile Mode startupMode;
+ /**
+  * Mode used by this session, read once. ZEXORA_MODE (VANILLA, NATIVE or EXPERIMENTAL) overrides the saved setting,
+  * for tests. Changing the mode in the menu takes effect after a restart.
+  */
+ public static Mode activeMode(){
+  Mode m=startupMode;
+  if(m==null){
+   String env=System.getenv("ZEXORA_MODE");
+   try{m=env!=null?Mode.valueOf(env):load().mode();}catch(IllegalArgumentException e){m=Mode.VANILLA;}
+   startupMode=m;
+  }
+  return m;
+ }
+ public static boolean nativeOn(){return activeMode()!=Mode.VANILLA;}
+ public static boolean fluidsOn(){return activeMode()==Mode.EXPERIMENTAL;}
+ /** Per-switch value: an environment variable set to 1 or 0 wins (tests), otherwise the mode decides. */
+ public static boolean flag(String env,boolean modeDefault){
+  String v=System.getenv(env);
+  return v==null?modeDefault:"1".equals(v);
  }
  public void save() throws IOException {
   Path target=path();Files.createDirectories(target.getParent());
   Path temp=Files.createTempFile(target.getParent(),"zexora-",".tmp");
   try {
-   Properties p=new Properties();p.setProperty("preset",preset.name());p.setProperty("experimental",Boolean.toString(experimental));p.setProperty("nativeReplace",Boolean.toString(nativeReplace));
+   Properties p=new Properties();p.setProperty("preset",preset.name());p.setProperty("mode",mode.name());
    try(var out=Files.newOutputStream(temp)){p.store(out,"Zexora Engine");}
    try{Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
    catch(AtomicMoveNotSupportedException e){Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING);}

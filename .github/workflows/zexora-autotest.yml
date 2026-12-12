@@ -177,6 +177,12 @@ jobs:
           openbox > autotest/window-manager.log 2>&1 &
           glxinfo -B | tee autotest/opengl.txt
           vulkaninfo --summary > autotest/vulkan.txt 2>&1
+          # Maven Central answers 429 when many jobs start together; resolve the dependencies with retries first.
+          for attempt in 1 2 3 4 5; do
+            gradle --no-daemon -p engine/client dependencies --configuration runtimeClasspath >/dev/null 2>&1 && break
+            [ "$attempt" = 5 ] && { echo "dependency resolution failed"; exit 1; }
+            sleep $((attempt * 40))
+          done
           setsid gradle --no-daemon --stacktrace -p engine/client runClient > autotest/client-console.log 2>&1 &
           game_pid=$!
           log=engine/client/run/logs/latest.log
