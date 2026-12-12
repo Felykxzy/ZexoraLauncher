@@ -144,11 +144,14 @@ public final class AutoTest {
             // Scene 4 is a showcase: one block of each partial, cutout and glass type on a stone platform in the air.
             {6.5, 0.5, 0, 40},
             // Scene 5 is the fluid showcase (see buildFluidShowcase): looks down from the north edge at the pools.
-            {8.5, 14.5, 180, -35},
+            {10.5, 14.5, 170, -40},
+            // Scene 6 is a close-up of the waterfall ledge (x 14..15, y base+5) from the west, at the same height.
+            {17.5, 7.5, 90, -15},
     };
     static final int LEAVES_SCENE = 3;
     static final int SHOWCASE_SCENE = 4;
     static final int FLUID_SCENE = 5;
+    static final int FLUID_CLOSEUP_SCENE = 6;
     /**
      * Fluid showcase on a stone platform at y = base (built fresh by every row): still water and lava pools with
      * stone rims, a glass wall across the water, a submerged block, a waterfall off a ledge, and water on the chunk
@@ -278,9 +281,9 @@ public final class AutoTest {
                 int base = 200;
                 buildShowcase(world, base);
                 surface[0] = base + 1;
-            } else if (scene == FLUID_SCENE) {
+            } else if (scene == FLUID_SCENE || scene == FLUID_CLOSEUP_SCENE) {
                 int base = 260;
-                buildFluidShowcase(world, base);
+                if (scene == FLUID_SCENE) buildFluidShowcase(world, base);
                 surface[0] = base + 1;
             } else {
                 surface[0] = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,

@@ -219,8 +219,33 @@ public final class WorldMeshPreview {
   * Uploads a shape-mesher section. Opaque geometry uses the opaque vertex format with per-vertex light. Cutout
   * geometry (leaves, grass, flowers) uses the lightmap format and the cutout shader, with biome tint from the registry.
   */
+ /** Diagnosis (ZEXORA_FLUIDS_DEBUG=1): stone in the section of the fluid showcase ledge, world vs Rust mesh. */
+ public static final boolean STONE_DEBUG="1".equals(System.getenv("ZEXORA_FLUIDS_DEBUG"));
+ private static void stoneDiagnosis(Pending p,ShapeMesh m){
+  var stone=net.minecraft.block.Blocks.STONE;
+  int worldStone=0;
+  var pos=new net.minecraft.util.math.BlockPos.Mutable();
+  for(int y=0;y<16;y++)for(int z=0;z<16;z++)for(int x=0;x<16;x++){
+   pos.set(p.x()+x,p.y()+y,p.z()+z);
+   if(p.world().getBlockState(pos).isOf(stone))worldStone++;
+  }
+  int tex=p.textures().indexOf(Identifier.of("minecraft","block/stone"));
+  int rustStone=0,rustIndices=0;
+  for(int layer=0;layer<ShapeMesh.LAYER_COUNT;layer++){
+   int n=m.indexCount(layer);
+   rustIndices+=n;
+   for(int i=0;i<n;i++){
+    int v=m.index(layer,i);
+    if(i%6==0&&m.vertexTexture(v)==tex)rustStone++;
+   }
+  }
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Stone: section=({},{},{}) worldStoneBlocks={} rustStoneQuads={} textureIndex={} indices={} vertices={}",
+    p.x(),p.y(),p.z(),worldStone,rustStone,tex,rustIndices,m.vertexCount());
+ }
+
  private static void uploadShape(Pending p,GpuChunkCache.Key key){
   var m=p.shape();
+  if(STONE_DEBUG&&p.x()==0&&p.y()==256&&p.z()==0)stoneDiagnosis(p,m);
   long opaque=uploadShapeOpaque(p,m,key);
   long cutout=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_CUTOUT,cutoutCache);
   long translucent=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_TRANSLUCENT,translucentCache);
