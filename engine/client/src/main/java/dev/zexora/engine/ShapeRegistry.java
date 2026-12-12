@@ -173,7 +173,11 @@ public final class ShapeRegistry {
  }
 
  /** A full block with exactly one quad per face. Only these mark the block as a culling cube. Null if not one. */
+ private static final boolean SNOW_NOCUBE = "1".equals(System.getenv("ZEXORA_SNOW_NOCUBE"));
+
  private static Entry describeCube(BlockState state, BakedModel model, List<Identifier> textures, int layer) {
+  // Diagnosis (ZEXORA_SNOW_NOCUBE): snow layers are never treated as full cubes, so the general path draws them.
+  if (SNOW_NOCUBE && state.getBlock() instanceof net.minecraft.block.SnowBlock) return null;
   if (!model.getQuads(state, null, Random.create()).isEmpty()) return null;
   var quads = new ArrayList<byte[]>(6);
   for (int face = 0; face < 6; face++) {
