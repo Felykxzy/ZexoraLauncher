@@ -106,6 +106,7 @@ jobs:
       ZEXORA_SHAPES_VANILLA_ALSO: ${{ matrix.shapes == '9' && '1' || '0' }}
       ZEXORA_DIAG_STRIP: ${{ matrix.shapes == '10' && 'cutout' || '' }}
       ZEXORA_SNOW_NATIVE: ${{ matrix.shapes == '11' && '1' || '0' }}
+      ZEXORA_SNOW_LOG: ${{ matrix.shapes == '11' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime

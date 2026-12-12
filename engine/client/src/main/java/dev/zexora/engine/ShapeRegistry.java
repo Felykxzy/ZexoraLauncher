@@ -141,8 +141,18 @@ public final class ShapeRegistry {
   return new Built(out.array(), List.copyOf(textures), cubeIds, drawableIds, size);
  }
 
+ private static final boolean SNOW_LOG = "1".equals(System.getenv("ZEXORA_SNOW_LOG"));
+
  private static Entry describe(BlockState state, BakedModel model, List<Identifier> textures) {
   var renderLayer = RenderLayers.getBlockLayer(state);
+  if (SNOW_LOG && state.getBlock() instanceof net.minecraft.block.SnowBlock) {
+   // Diagnosis: which render layer snow gets, and how many quads its model gives (no culling, and per face).
+   int unculled = quadsFor(state, model, null).size();
+   int[] perFace = new int[6];
+   for (int face = 0; face < 6; face++) perFace[face] = quadsFor(state, model, FACE_ORDER[face]).size();
+   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Snow: state={} renderLayer={} unculled={} perFace={} cube={}",
+     state, renderLayer, unculled, java.util.Arrays.toString(perFace), describeCube(state, model, textures, LAYER_OPAQUE) != null);
+  }
   int layer;
   if (renderLayer == RenderLayer.getSolid()) {
    layer = LAYER_OPAQUE;
