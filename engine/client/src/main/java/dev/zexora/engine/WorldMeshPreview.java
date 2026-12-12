@@ -55,13 +55,14 @@ public final class WorldMeshPreview {
   boolean ready=active.contains(key);
   boolean claimed=ReplacementPolicy.permits(new ReplacementPolicy.Proof(true,ready,true,true,true,true));
   if(claimed)CLAIMS.incrementAndGet(); else if(!ready)NOT_READY.incrementAndGet();
+  if(claimed&&!cache.contains(key))DIAG_CLAIM_MISSING_OPAQUE.incrementAndGet();
   return claimed;
  }
  /** Counters printed as "Zexora Benchmark: stats" lines during benchmark and AutoTest runs. */
  public static final java.util.concurrent.atomic.AtomicLong CLAIMS=new java.util.concurrent.atomic.AtomicLong(),NOT_READY=new java.util.concurrent.atomic.AtomicLong(),NATIVE_DRAWS=new java.util.concurrent.atomic.AtomicLong(),VANILLA_SOLID=new java.util.concurrent.atomic.AtomicLong();
  private static long lastStatsMillis;
  // Diagnosis: geometry sizes that reached the GPU, per layer (quads, vertices, bytes uploaded).
- public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong(),DIAG_BAD_INDEX=new java.util.concurrent.atomic.AtomicLong(),DIAG_MAX_SECTION_INDICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_CLAIM_NO_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_STALE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_CHECKED=new java.util.concurrent.atomic.AtomicLong(),DIAG_EMPTY_SECTION=new java.util.concurrent.atomic.AtomicLong();
+ public static final java.util.concurrent.atomic.AtomicLong DIAG_SECTIONS=new java.util.concurrent.atomic.AtomicLong(),DIAG_QUADS=new java.util.concurrent.atomic.AtomicLong(),DIAG_VERTICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_BYTES=new java.util.concurrent.atomic.AtomicLong(),DIAG_UPLOAD_LOST=new java.util.concurrent.atomic.AtomicLong(),DIAG_BAD_INDEX=new java.util.concurrent.atomic.AtomicLong(),DIAG_MAX_SECTION_INDICES=new java.util.concurrent.atomic.AtomicLong(),DIAG_CLAIM_NO_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_STALE=new java.util.concurrent.atomic.AtomicLong(),DIAG_CLAIM_MISSING_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_DRAW_MISSING_OPAQUE=new java.util.concurrent.atomic.AtomicLong(),DIAG_HALO_CHECKED=new java.util.concurrent.atomic.AtomicLong(),DIAG_EMPTY_SECTION=new java.util.concurrent.atomic.AtomicLong();
  // Diagnosis only: turn off back-face culling in the shape draw to see whether holes are wrong-facing triangles.
  static final boolean NOCULL="1".equals(System.getenv("ZEXORA_SHAPES_NOCULL"));
  // Diagnosis only: upload still happens, but the layer is not drawn. Shows whether the draw or the upload causes holes.
@@ -77,7 +78,7 @@ public final class WorldMeshPreview {
   org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: stats claims={} notReady={} nativeDraws={} vanillaSolid={} cachedSections={} activeSections={} replacementRequested={} rejectedSections={} status={}",CLAIMS.get(),NOT_READY.get(),NATIVE_DRAWS.get(),VANILLA_SOLID.get(),active.size(),active.size(),ReplacementPolicy.requested(),rejectedCount,EngineRuntime.status());
   String reasons=rejectSummary();
   if(!reasons.isEmpty())org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Benchmark: rejects {}",reasons);
-  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} lostUploads={} badIndex={} maxSectionIndices={} claimNoOpaque={} emptySections={} haloChecked={} haloStale={} nocull={} cacheUsed={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),DIAG_UPLOAD_LOST.get(),DIAG_BAD_INDEX.get(),DIAG_MAX_SECTION_INDICES.get(),DIAG_CLAIM_NO_OPAQUE.get(),DIAG_EMPTY_SECTION.get(),DIAG_HALO_CHECKED.get(),DIAG_HALO_STALE.get(),NOCULL,cache.used());
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Diag: sections={} quads={} vertices={} bytes={} lostUploads={} badIndex={} maxSectionIndices={} claimNoOpaque={} emptySections={} haloChecked={} haloStale={} claimMissingOpaque={} drawMissingOpaque={} nocull={} cacheUsed={}",DIAG_SECTIONS.get(),DIAG_QUADS.get(),DIAG_VERTICES.get(),DIAG_BYTES.get(),DIAG_UPLOAD_LOST.get(),DIAG_BAD_INDEX.get(),DIAG_MAX_SECTION_INDICES.get(),DIAG_CLAIM_NO_OPAQUE.get(),DIAG_EMPTY_SECTION.get(),DIAG_HALO_CHECKED.get(),DIAG_HALO_STALE.get(),DIAG_CLAIM_MISSING_OPAQUE.get(),DIAG_DRAW_MISSING_OPAQUE.get(),NOCULL,cache.used());
  }
  /** Records the block states that kept one section vanilla (one count per attempt). */
  public static void countRejects(java.util.Set<Integer> rawIds){
@@ -102,6 +103,7 @@ public final class WorldMeshPreview {
   var cutout=cutoutCache.get(key);
   var translucent=translucentCache.get(key);
   if(buffer==null&&cutout==null&&translucent==null)return false;
+  if(buffer==null)DIAG_DRAW_MISSING_OPAQUE.incrementAndGet();
   boolean blended=false;
   var model=new Matrix4f(view).translate(x,y,z);
   var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);
