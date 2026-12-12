@@ -13,7 +13,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.BlockRenderView;
-import net.minecraft.world.biome.BiomeColors;
+import net.minecraft.client.color.world.BiomeColors;
 
 /**
  * Native mesher for water and lava, written after vanilla's fluid renderer: corner heights are averaged from the
