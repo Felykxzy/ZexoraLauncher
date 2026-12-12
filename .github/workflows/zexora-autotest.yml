@@ -76,6 +76,11 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '9'
+          # 10: row 4, but plants are removed from the mesher input of native sections (sections stay native).
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '10'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -88,12 +93,13 @@ jobs:
       ZEXORA_SHAPES: ${{ matrix.shapes && '1' || '0' }}
       ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3' || matrix.shapes == '4' || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9') && '1' || '0' }}
       ZEXORA_SHAPES_TRANSLUCENT: ${{ (matrix.shapes == '3' || matrix.shapes == '4' || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9') && '1' || '0' }}
-      ZEXORA_SHAPES_PARTIAL: ${{ (matrix.shapes == '4' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9') && '1' || matrix.shapes == '5' && 'opaque' || matrix.shapes == '6' && 'cutout' || '0' }}
+      ZEXORA_SHAPES_PARTIAL: ${{ (matrix.shapes == '4' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10') && '1' || matrix.shapes == '5' && 'opaque' || matrix.shapes == '6' && 'cutout' || '0' }}
       ZEXORA_SHAPES_WINDING: ''
       ZEXORA_SHAPES_NOCULL: '0'
       ZEXORA_SHAPES_NO_CUTOUT_DRAW: ${{ matrix.shapes == '7' && '1' || '0' }}
       ZEXORA_SHAPES_NO_TRANSLUCENT_DRAW: ${{ matrix.shapes == '8' && '1' || '0' }}
       ZEXORA_SHAPES_VANILLA_ALSO: ${{ matrix.shapes == '9' && '1' || '0' }}
+      ZEXORA_DIAG_STRIP: ${{ matrix.shapes == '10' && 'cutout' || '' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
@@ -274,6 +280,10 @@ jobs:
         with:
           name: zexora-autotest-report-true-1-1-9
           path: cmp/diag-vanilla-also
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-10
+          path: cmp/diag-strip-plants
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -286,7 +296,7 @@ jobs:
           set -e
           fail=0
           # gate=1 rows must pass. gate=0 rows are diagnostic: their numbers are printed, they never fail the job.
-          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0; do
+          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0; do
             row=${entry%%:*}; gate=${entry##*:}
             for scene in 0 1 2 3 4; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
