@@ -81,7 +81,7 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '10'
-          # 11: row 4, but sections with snow layers stay on vanilla. If the holes vanish, native snow layers are the cause.
+          # 11: row 4 with native snow layers ON (ZEXORA_SNOW_NATIVE=1). Reproduces the holes; snow is off by default now.
           - experimental: 'true'
             alpha3: '1'
             replacement: '1'
@@ -105,7 +105,7 @@ jobs:
       ZEXORA_SHAPES_NO_TRANSLUCENT_DRAW: ${{ matrix.shapes == '8' && '1' || '0' }}
       ZEXORA_SHAPES_VANILLA_ALSO: ${{ matrix.shapes == '9' && '1' || '0' }}
       ZEXORA_DIAG_STRIP: ${{ matrix.shapes == '10' && 'cutout' || '' }}
-      ZEXORA_DIAG_EXCLUDE_SNOW: ${{ matrix.shapes == '11' && '1' || '0' }}
+      ZEXORA_SNOW_NATIVE: ${{ matrix.shapes == '11' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
@@ -293,7 +293,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: zexora-autotest-report-true-1-1-11
-          path: cmp/diag-exclude-snow
+          path: cmp/diag-snow-native
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -306,7 +306,7 @@ jobs:
           set -e
           fail=0
           # gate=1 rows must pass. gate=0 rows are diagnostic: their numbers are printed, they never fail the job.
-          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-exclude-snow:0; do
+          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-snow-native:0; do
             row=${entry%%:*}; gate=${entry##*:}
             for scene in 0 1 2 3 4; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
