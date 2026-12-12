@@ -496,6 +496,47 @@ mod tests {
         r
     }
 
+    /// A plant: two crossed vertical quads with no culling, in the cutout layer, like short grass.
+    fn cross_model() -> Model {
+        let quad = |a: [f32; 3], b: [f32; 3]| Quad {
+            corners: [[a[0], a[1], a[2]], [b[0], a[1], b[2]], [b[0], b[1], b[2]], [a[0], b[1], a[2]]],
+            uv: [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
+            texture: 7,
+            layer: LAYER_CUTOUT,
+            tint: WHITE,
+            cull: NO_CULL,
+        };
+        Model { full_cube: false, full_opaque: false, quads: vec![quad([0.1, 0.0, 0.1], [0.9, 1.0, 0.9]), quad([0.1, 0.0, 0.9], [0.9, 1.0, 0.1])] }
+    }
+
+    #[test]
+    fn a_plant_or_thin_block_next_to_a_cube_never_removes_its_faces() {
+        // Regression: sections with plants become native only when plants are drawable. A non-full neighbour must
+        // never remove a cube's face, so the total is exactly the cube alone plus the neighbour alone.
+        let mut reg = registry();
+        reg.models.push(cross_model()); // id 6
+        reg.models.push(box_model([0.0; 3], [1.0, 0.125, 1.0], 6, LAYER_OPAQUE, NO_CULL)); // id 7: snow layer
+        let count = |b: &[u16; VOLUME]| -> usize {
+            mesh_shapes(b, &no_halo(), &reg).unwrap().indices.iter().map(|l| l.len()).sum()
+        };
+        let mut alone = blocks();
+        alone[idx(4, 4, 4)] = STONE;
+        let stone = count(&alone);
+        for neighbour in [6u16, 7u16] {
+            for (dx, dy, dz) in [(0i32, 1i32, 0i32), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, -1, 0)] {
+                let at = [(4 + dx) as usize, (4 + dy) as usize, (4 + dz) as usize];
+                let mut only = blocks();
+                only[idx(at[0], at[1], at[2])] = neighbour;
+                let mut both = alone;
+                both[idx(at[0], at[1], at[2])] = neighbour;
+                // The stone keeps every face. A snow layer loses the face that touches the stone (6 indices), except
+                // when it sits below the stone: this test model leaves its top face unculled.
+                let hidden_by_stone = if neighbour == 7 && dy != -1 { 6 } else { 0 };
+                assert_eq!(count(&both), stone + count(&only) - hidden_by_stone, "neighbour {neighbour} at offset {dx},{dy},{dz} removed faces");
+            }
+        }
+    }
+
     #[test]
     fn cube_under_a_slab_keeps_all_its_faces() {
         // A slab is not a full cube, so it must not hide the stone's top face. The slab's bottom is hidden by the stone.

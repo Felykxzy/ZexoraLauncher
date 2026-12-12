@@ -132,6 +132,11 @@ public abstract class ChunkProbeMixin {
   CompletableFuture.supplyAsync(()->ShapeMesh.parse(NativeBridge.buildShapeMesh(blocks,halo)),zexora$workers).whenComplete((mesh,error)->client.execute(()->{
    zexora$inFlight--;
    if(client.world!=world||!Objects.equals(zexora$versions.get(key),version))return;
+   // Diagnosis: the neighbour data the mesh was built from must still match the world when it is uploaded.
+   if(error==null&&mesh!=null){
+    WorldMeshPreview.DIAG_HALO_CHECKED.incrementAndGet();
+    if(!java.util.Arrays.equals(halo,zexora$shapeHalo(client.world,key)))WorldMeshPreview.DIAG_HALO_STALE.incrementAndGet();
+   }
    if(error!=null||mesh==null){
     // Any native failure keeps this section on vanilla and retries only after the usual delay.
     zexora$scheduled.remove(key);zexora$versions.remove(key);zexora$snapshots.remove(key);
