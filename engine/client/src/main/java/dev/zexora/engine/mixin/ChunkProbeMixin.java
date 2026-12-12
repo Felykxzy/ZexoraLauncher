@@ -13,6 +13,7 @@ import java.util.*;
 import java.util.concurrent.*;
 @Mixin(MinecraftClient.class)
 public abstract class ChunkProbeMixin {
+ @Unique private static final boolean DIAG_EXCLUDE_SNOW="1".equals(System.getenv("ZEXORA_DIAG_EXCLUDE_SNOW"));
  @Unique private static final String DIAG_STRIP=System.getenv("ZEXORA_DIAG_STRIP");
  @Unique private ClientWorld zexora$world;
  @Unique private final Set<GpuChunkCache.Key> zexora$scheduled=new HashSet<>();
@@ -116,6 +117,8 @@ public abstract class ChunkProbeMixin {
    int raw=state.isAir()?0:Block.getRawIdFromState(state);
    // Non-air states need quads in the registry; any other state (fluid, block entity...) keeps the section vanilla.
    if(registry!=null&&!state.isAir()&&!registry.isDrawable(raw))undrawable.add(raw);
+   // Diagnosis only (ZEXORA_DIAG_EXCLUDE_SNOW): snow layers keep their sections on vanilla.
+   if(DIAG_EXCLUDE_SNOW&&!state.isAir()&&state.getBlock() instanceof net.minecraft.block.SnowBlock)undrawable.add(raw);
    // Diagnosis only (ZEXORA_DIAG_STRIP): remove non-cube blocks from the mesher input, keep the section native.
    if(DIAG_STRIP!=null&&registry!=null&&!state.isAir()&&registry.isDrawable(raw)&&!registry.isCube(raw)){
     var layer=net.minecraft.client.render.RenderLayers.getBlockLayer(state);
