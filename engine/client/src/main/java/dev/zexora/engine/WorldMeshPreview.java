@@ -132,7 +132,11 @@ public final class WorldMeshPreview {
    if(NOCULL)RenderSystem.disableCull();
    if(buffer!=null){
     RenderSystem.setShader(ShaderProgramKeys.POSITION_TEX_COLOR);
+    // Diagnosis (ZEXORA_DEBUG_TINT_LEDGE=1): tint the opaque geometry of the ledge section red, to see where it lands on screen.
+    boolean tint=DEBUG_TINT_LEDGE&&key.x()==0&&key.y()==256&&key.z()==0;
+    if(tint)RenderSystem.setShaderColor(1f,0.15f,0.15f,1f);
     buffer.bind();buffer.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+    if(tint)RenderSystem.setShaderColor(1f,1f,1f,1f);
    }
    if(cutout!=null||translucent!=null){
     // Cutout and translucent use vanilla's shaders with the lightmap, so the lightmap must be enabled first.
@@ -236,6 +240,7 @@ public final class WorldMeshPreview {
  /** Bisect switches for the fluid draw (diagnosis only; defaults keep the normal path). */
  static final boolean FLUID_NODRAW="1".equals(System.getenv("ZEXORA_FLUIDS_NODRAW"));
  static final boolean FLUID_NODEPTH="1".equals(System.getenv("ZEXORA_FLUIDS_NODEPTH"));
+ static final boolean DEBUG_TINT_LEDGE="1".equals(System.getenv("ZEXORA_DEBUG_TINT_LEDGE"));
  private static final java.util.concurrent.atomic.AtomicInteger STAGE_NOFLUID_LOGS=new java.util.concurrent.atomic.AtomicInteger();
  private static final java.util.concurrent.atomic.AtomicInteger STAGE_DRAW_LOGS=new java.util.concurrent.atomic.AtomicInteger();
  private static void stoneDiagnosis(Pending p,ShapeMesh m){
