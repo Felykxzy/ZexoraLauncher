@@ -133,11 +133,14 @@ public final class WorldMeshPreview {
     RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_CUTOUT);
     cutout.bind();cutout.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    }
-   if(fluid!=null&&!NO_TRANSLUCENT_DRAW){
+   if(fluid!=null&&!NO_TRANSLUCENT_DRAW&&!FLUID_NODRAW){
     // Water and lava: blended like vanilla's translucent layer, after the solid and cutout geometry.
     if(!blended){RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();blended=true;}
     RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_TRANSLUCENT);
+    // Diagnosis (ZEXORA_FLUIDS_NODEPTH=1): draw the fluid without writing depth, to test whether its depth writes hide other geometry.
+    if(FLUID_NODEPTH)RenderSystem.depthMask(false);
     fluid.bind();fluid.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+    if(FLUID_NODEPTH)RenderSystem.depthMask(true);
    }
    if(translucent!=null&&!NO_TRANSLUCENT_DRAW){
     // Drawn after cutout. Triangles are not sorted inside a section, so overlapping glass can differ from vanilla.
@@ -221,6 +224,9 @@ public final class WorldMeshPreview {
   */
  /** Diagnosis (ZEXORA_FLUIDS_DEBUG=1): stone in the section of the fluid showcase ledge, world vs Rust mesh. */
  public static final boolean STONE_DEBUG="1".equals(System.getenv("ZEXORA_FLUIDS_DEBUG"));
+ /** Bisect switches for the fluid draw (diagnosis only; defaults keep the normal path). */
+ static final boolean FLUID_NODRAW="1".equals(System.getenv("ZEXORA_FLUIDS_NODRAW"));
+ static final boolean FLUID_NODEPTH="1".equals(System.getenv("ZEXORA_FLUIDS_NODEPTH"));
  private static void stoneDiagnosis(Pending p,ShapeMesh m){
   var stone=net.minecraft.block.Blocks.STONE;
   int worldStone=0;
