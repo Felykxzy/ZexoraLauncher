@@ -81,17 +81,11 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '10'
-          # 11: row 4 with native snow layers ON (ZEXORA_SNOW_NATIVE=1). Reproduces the holes; snow is off by default now.
+          # 11: row 4 with native snow layers forced ON, kept for comparison with the historic holes (see row 4 for the default).
           - experimental: 'true'
             alpha3: '1'
             replacement: '1'
             shapes: '11'
-          # 12: like row 11 (native snow ON) but snow layers 8 are not treated as full cubes (ZEXORA_SNOW_NOCUBE=1).
-          # If the holes vanish here, the layers=8 cube classification is the cause.
-          - experimental: 'true'
-            alpha3: '1'
-            replacement: '1'
-            shapes: '12'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -111,8 +105,6 @@ jobs:
       ZEXORA_SHAPES_NO_TRANSLUCENT_DRAW: ${{ matrix.shapes == '8' && '1' || '0' }}
       ZEXORA_SHAPES_VANILLA_ALSO: ${{ matrix.shapes == '9' && '1' || '0' }}
       ZEXORA_DIAG_STRIP: ${{ matrix.shapes == '10' && 'cutout' || '' }}
-      ZEXORA_SNOW_NATIVE: ${{ (matrix.shapes == '11' || matrix.shapes == '12') && '1' || '0' }}
-      ZEXORA_SNOW_NOCUBE: ${{ matrix.shapes == '12' && '1' || '0' }}
       ZEXORA_SNOW_LOG: ${{ matrix.shapes == '11' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
@@ -303,10 +295,6 @@ jobs:
         with:
           name: zexora-autotest-report-true-1-1-11
           path: cmp/diag-snow-native
-      - uses: actions/download-artifact@v4
-        with:
-          name: zexora-autotest-report-true-1-1-12
-          path: cmp/diag-snow-nocube
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -319,7 +307,7 @@ jobs:
           set -e
           fail=0
           # gate=1 rows must pass. gate=0 rows are diagnostic: their numbers are printed, they never fail the job.
-          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-snow-native:0 diag-snow-nocube:0; do
+          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-snow-native:0; do
             row=${entry%%:*}; gate=${entry##*:}
             for scene in 0 1 2 3 4; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)
