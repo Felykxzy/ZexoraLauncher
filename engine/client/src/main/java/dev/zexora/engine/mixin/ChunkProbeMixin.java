@@ -13,8 +13,9 @@ import java.util.*;
 import java.util.concurrent.*;
 @Mixin(MinecraftClient.class)
 public abstract class ChunkProbeMixin {
- // Native snow layers are on by default (they need partial models). ZEXORA_SNOW_NATIVE=0 keeps those sections on vanilla.
- @Unique private static final boolean SNOW_NATIVE=!"0".equals(System.getenv("ZEXORA_SNOW_NATIVE"));
+ // Native snow layers are OFF by default: with them on, partial-model sections lost 37-42 % of pixels in CI.
+ // Those sections stay on vanilla. ZEXORA_SNOW_NATIVE=1 enables the native path for diagnosis only.
+ @Unique private static final boolean SNOW_NATIVE="1".equals(System.getenv("ZEXORA_SNOW_NATIVE"));
  @Unique private static final String DIAG_STRIP=System.getenv("ZEXORA_DIAG_STRIP");
  @Unique private ClientWorld zexora$world;
  @Unique private final Set<GpuChunkCache.Key> zexora$scheduled=new HashSet<>();
@@ -118,7 +119,7 @@ public abstract class ChunkProbeMixin {
    int raw=state.isAir()?0:Block.getRawIdFromState(state);
    // Non-air states need quads in the registry; any other state (fluid, block entity...) keeps the section vanilla.
    if(registry!=null&&!state.isAir()&&!registry.isDrawable(raw))undrawable.add(raw);
-   // Snow layers keep their sections on vanilla only when ZEXORA_SNOW_NATIVE=0 (see SNOW_NATIVE above).
+   // Snow layers keep their sections on vanilla unless ZEXORA_SNOW_NATIVE=1 (see SNOW_NATIVE above).
    if(!SNOW_NATIVE&&!state.isAir()&&state.getBlock() instanceof net.minecraft.block.SnowBlock)undrawable.add(raw);
    // Diagnosis only (ZEXORA_DIAG_STRIP): remove non-cube blocks from the mesher input, keep the section native.
    if(DIAG_STRIP!=null&&registry!=null&&!state.isAir()&&registry.isDrawable(raw)&&!registry.isCube(raw)){

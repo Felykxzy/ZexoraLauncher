@@ -81,7 +81,7 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '10'
-          # 11: row 4 with native snow layers forced ON, kept for comparison with the historic holes (see row 4 for the default).
+          # 11: row 4 with native snow layers ON (ZEXORA_SNOW_NATIVE=1). Diagnostic: reproduces the 37-42 % holes. Row 4 is the default (snow on vanilla).
           - experimental: 'true'
             alpha3: '1'
             replacement: '1'
@@ -105,6 +105,7 @@ jobs:
       ZEXORA_SHAPES_NO_TRANSLUCENT_DRAW: ${{ matrix.shapes == '8' && '1' || '0' }}
       ZEXORA_SHAPES_VANILLA_ALSO: ${{ matrix.shapes == '9' && '1' || '0' }}
       ZEXORA_DIAG_STRIP: ${{ matrix.shapes == '10' && 'cutout' || '' }}
+      ZEXORA_SNOW_NATIVE: ${{ matrix.shapes == '11' && '1' || '0' }}
       ZEXORA_SNOW_LOG: ${{ matrix.shapes == '11' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
