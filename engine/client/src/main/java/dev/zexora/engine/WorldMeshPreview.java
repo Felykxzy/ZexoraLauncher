@@ -229,18 +229,18 @@ public final class WorldMeshPreview {
    pos.set(p.x()+x,p.y()+y,p.z()+z);
    if(p.world().getBlockState(pos).isOf(stone))worldStone++;
   }
-  int tex=p.textures().indexOf(Identifier.of("minecraft","block/stone"));
-  int rustStone=0,rustIndices=0;
+  // Quads per texture name in the Rust mesh of this section (all layers), so a missing texture shows up by name.
+  var perTexture=new TreeMap<String,Integer>();
   for(int layer=0;layer<ShapeMesh.LAYER_COUNT;layer++){
    int n=m.indexCount(layer);
-   rustIndices+=n;
-   for(int i=0;i<n;i++){
-    int v=m.index(layer,i);
-    if(i%6==0&&m.vertexTexture(v)==tex)rustStone++;
+   for(int i=0;i<n;i+=6){
+    int t=m.vertexTexture(m.index(layer,i));
+    String name=t>=0&&t<p.textures().size()?p.textures().get(t).toString():"index"+t;
+    perTexture.merge(name+"@L"+layer,1,Integer::sum);
    }
   }
-  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Stone: section=({},{},{}) worldStoneBlocks={} rustStoneQuads={} textureIndex={} indices={} vertices={}",
-    p.x(),p.y(),p.z(),worldStone,rustStone,tex,rustIndices,m.vertexCount());
+  org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora Stone: section=({},{},{}) worldStoneBlocks={} quadsByTexture={}",
+    p.x(),p.y(),p.z(),worldStone,perTexture);
  }
 
  private static void uploadShape(Pending p,GpuChunkCache.Key key){
