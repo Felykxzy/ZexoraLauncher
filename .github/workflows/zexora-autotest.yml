@@ -86,6 +86,11 @@ jobs:
             alpha3: '1'
             replacement: '1'
             shapes: '11'
+          # 13: row 4 (partial models) plus native water and lava (ZEXORA_FLUIDS=1). Diagnostic until verified.
+          - experimental: 'true'
+            alpha3: '1'
+            replacement: '1'
+            shapes: '13'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -96,9 +101,9 @@ jobs:
       ZEXORA_ALPHA3: ${{ matrix.alpha3 }}
       ZEXORA_NATIVE_REPLACEMENT: ${{ matrix.replacement }}
       ZEXORA_SHAPES: ${{ matrix.shapes && '1' || '0' }}
-      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3' || matrix.shapes == '4' || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || '0' }}
-      ZEXORA_SHAPES_TRANSLUCENT: ${{ (matrix.shapes == '3' || matrix.shapes == '4' || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || '0' }}
-      ZEXORA_SHAPES_PARTIAL: ${{ (matrix.shapes == '4' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || matrix.shapes == '5' && 'opaque' || matrix.shapes == '6' && 'cutout' || '0' }}
+      ZEXORA_SHAPES_CUTOUT: ${{ (matrix.shapes == '2' || matrix.shapes == '3' || (matrix.shapes == '4' || matrix.shapes == '13') || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || '0' }}
+      ZEXORA_SHAPES_TRANSLUCENT: ${{ (matrix.shapes == '3' || (matrix.shapes == '4' || matrix.shapes == '13') || matrix.shapes == '5' || matrix.shapes == '6' || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || '0' }}
+      ZEXORA_SHAPES_PARTIAL: ${{ ((matrix.shapes == '4' || matrix.shapes == '13') || matrix.shapes == '7' || matrix.shapes == '8' || matrix.shapes == '9' || matrix.shapes == '10' || matrix.shapes == '11') && '1' || matrix.shapes == '5' && 'opaque' || matrix.shapes == '6' && 'cutout' || '0' }}
       ZEXORA_SHAPES_WINDING: ''
       ZEXORA_SHAPES_NOCULL: '0'
       ZEXORA_SHAPES_NO_CUTOUT_DRAW: ${{ matrix.shapes == '7' && '1' || '0' }}
@@ -107,6 +112,7 @@ jobs:
       ZEXORA_DIAG_STRIP: ${{ matrix.shapes == '10' && 'cutout' || '' }}
       ZEXORA_SNOW_NATIVE: ${{ matrix.shapes == '11' && '1' || '0' }}
       ZEXORA_SNOW_LOG: ${{ matrix.shapes == '11' && '1' || '0' }}
+      ZEXORA_FLUIDS: ${{ matrix.shapes == '13' && '1' || '0' }}
       ZEXORA_SHOT_PATH: ${{ github.workspace }}/autotest/world.png
       WGPU_BACKEND: vulkan
       XDG_RUNTIME_DIR: /tmp/zexora-runtime
@@ -296,6 +302,10 @@ jobs:
         with:
           name: zexora-autotest-report-true-1-1-11
           path: cmp/diag-snow-native
+      - uses: actions/download-artifact@v4
+        with:
+          name: zexora-autotest-report-true-1-1-13
+          path: cmp/diag-fluids
       - name: Install ImageMagick
         run: |
           for attempt in 1 2 3; do
@@ -308,7 +318,7 @@ jobs:
           set -e
           fail=0
           # gate=1 rows must pass. gate=0 rows are diagnostic: their numbers are printed, they never fail the job.
-          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-snow-native:0; do
+          for entry in shapes:1 cutout:1 translucent:1 partial:1 diag-opaque-only:0 diag-cutout-only:0 diag-nocutdraw:0 diag-notransdraw:0 diag-vanilla-also:0 diag-strip-plants:0 diag-snow-native:0 diag-fluids:0; do
             row=${entry%%:*}; gate=${entry##*:}
             for scene in 0 1 2 3 4; do
               v=$(find cmp/vanilla -name "world-$scene.png" | head -1)

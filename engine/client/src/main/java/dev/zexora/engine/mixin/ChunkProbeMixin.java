@@ -117,8 +117,11 @@ public abstract class ChunkProbeMixin {
    pos.set(bx+x,by+y,bz+z);
    var state=client.world.getBlockState(pos);
    int raw=state.isAir()?0:Block.getRawIdFromState(state);
+   // Native fluids (ZEXORA_FLUIDS=1): fluid blocks are left out of the mesher and drawn by FluidMesher instead.
+   boolean nativeFluid=WorldMeshPreview.FLUIDS&&!state.isAir()&&state.getBlock() instanceof net.minecraft.block.FluidBlock;
+   if(nativeFluid)raw=0;
    // Non-air states need quads in the registry; any other state (fluid, block entity...) keeps the section vanilla.
-   if(registry!=null&&!state.isAir()&&!registry.isDrawable(raw))undrawable.add(raw);
+   if(registry!=null&&!state.isAir()&&!nativeFluid&&!registry.isDrawable(raw))undrawable.add(raw);
    // Snow layers keep their sections on vanilla unless ZEXORA_SNOW_NATIVE=1 (see SNOW_NATIVE above).
    if(!SNOW_NATIVE&&!state.isAir()&&state.getBlock() instanceof net.minecraft.block.SnowBlock)undrawable.add(raw);
    // Diagnosis only (ZEXORA_DIAG_STRIP): remove non-cube blocks from the mesher input, keep the section native.

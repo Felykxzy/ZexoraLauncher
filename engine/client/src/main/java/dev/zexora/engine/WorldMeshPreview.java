@@ -34,6 +34,9 @@ public final class WorldMeshPreview {
  private static final GpuChunkCache cache=new GpuChunkCache(256L*1024*1024);
  private static final GpuChunkCache cutoutCache=new GpuChunkCache(128L*1024*1024);
  private static final GpuChunkCache translucentCache=new GpuChunkCache(128L*1024*1024);
+ /** Native water and lava (FluidMesher). Off unless ZEXORA_FLUIDS=1; vanilla keeps fluid sections otherwise. */
+ public static final boolean FLUIDS="1".equals(System.getenv("ZEXORA_FLUIDS"));
+ private static final GpuChunkCache fluidCache=new GpuChunkCache(128L*1024*1024);
  /** How often each block state made a section stay vanilla (state name -> count), shown in the stats log. */
  private static final Map<String,Long> REJECT_REASONS=new HashMap<>();
  private static boolean reportedCutout;
@@ -102,7 +105,8 @@ public final class WorldMeshPreview {
   var buffer=cache.get(key);
   var cutout=cutoutCache.get(key);
   var translucent=translucentCache.get(key);
-  if(buffer==null&&cutout==null&&translucent==null)return false;
+  var fluid=fluidCache.get(key);
+  if(buffer==null&&cutout==null&&translucent==null&&fluid==null)return false;
   if(buffer==null)DIAG_DRAW_MISSING_OPAQUE.incrementAndGet();
   boolean blended=false;
   var model=new Matrix4f(view).translate(x,y,z);
@@ -127,6 +131,12 @@ public final class WorldMeshPreview {
    if(cutout!=null&&!NO_CUTOUT_DRAW){
     RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_CUTOUT);
     cutout.bind();cutout.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
+   }
+   if(fluid!=null&&!NO_TRANSLUCENT_DRAW){
+    // Water and lava: blended like vanilla's translucent layer, after the solid and cutout geometry.
+    if(!blended){RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();blended=true;}
+    RenderSystem.setShader(ShaderProgramKeys.RENDERTYPE_TRANSLUCENT);
+    fluid.bind();fluid.draw(model,projection,RenderSystem.getShader());EngineProfiler.drawCall();
    }
    if(translucent!=null&&!NO_TRANSLUCENT_DRAW){
     // Drawn after cutout. Triangles are not sorted inside a section, so overlapping glass can differ from vanilla.
@@ -155,9 +165,9 @@ public final class WorldMeshPreview {
    if(oldShader!=null)oldShader.bind();
   }
  }
- public static void clear(){pending.clear();testCounts.clear();cache.close();cutoutCache.close();translucentCache.close();owner=null;active.clear();reportedDraw=false;}
+ public static void clear(){pending.clear();testCounts.clear();cache.close();cutoutCache.close();translucentCache.close();fluidCache.close();owner=null;active.clear();reportedDraw=false;}
  public static void retainNear(int x,int y,int z){
-  active.removeIf(k->{if(Math.abs(k.x()-x)>64||Math.abs(k.y()-y)>32||Math.abs(k.z()-z)>64){cache.remove(k);cutoutCache.remove(k);translucentCache.remove(k);return true;}return false;});
+  active.removeIf(k->{if(Math.abs(k.x()-x)>64||Math.abs(k.y()-y)>32||Math.abs(k.z()-z)>64){cache.remove(k);cutoutCache.remove(k);translucentCache.remove(k);fluidCache.remove(k);return true;}return false;});
   pending.removeIf(p->Math.abs(p.x()-x)>64||Math.abs(p.y()-y)>32||Math.abs(p.z()-z)>64);
  }
  private static void upload(Pending p){
@@ -202,7 +212,7 @@ public final class WorldMeshPreview {
   if(cache.put(key,buffer,count*28)){active.add(key);if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)count);}
   testCounts.keySet().removeIf(k->!cache.contains(k));
   // Evictions happen only on upload; do not touch every LRU entry each frame.
-  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k));
+  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k)&&!fluidCache.contains(k));
  }
   /**
   * Uploads a shape-mesher section. Opaque geometry uses the opaque vertex format with per-vertex light. Cutout
@@ -213,13 +223,14 @@ public final class WorldMeshPreview {
   long opaque=uploadShapeOpaque(p,m,key);
   long cutout=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_CUTOUT,cutoutCache);
   long translucent=uploadShapeLayer(p,m,key,ShapeMesh.LAYER_TRANSLUCENT,translucentCache);
+  long fluid=uploadFluids(p,key);
   DIAG_SECTIONS.incrementAndGet();
   DIAG_QUADS.addAndGet((m.indexCount(ShapeMesh.LAYER_OPAQUE)+m.indexCount(ShapeMesh.LAYER_CUTOUT)+m.indexCount(ShapeMesh.LAYER_TRANSLUCENT))/6);
   DIAG_VERTICES.addAndGet(opaque+cutout+translucent);
   DIAG_BYTES.addAndGet(opaque*28+(cutout+translucent)*36);
   if(opaque==0&&(cutout>0||translucent>0))DIAG_CLAIM_NO_OPAQUE.incrementAndGet();
   if(opaque==0&&cutout==0&&translucent==0)DIAG_EMPTY_SECTION.incrementAndGet();
-  if(opaque>0||cutout>0||translucent>0){
+  if(opaque>0||cutout>0||translucent>0||fluid>0){
    active.add(key);
    if("1".equals(System.getenv("ZEXORA_AUTOTEST")))testCounts.put(key,(int)(opaque+cutout+translucent));
   }
@@ -227,8 +238,22 @@ public final class WorldMeshPreview {
    reportedShape=true;
    org.slf4j.LoggerFactory.getLogger("ZexoraEngine").info("Zexora AutoTest: shape section uploaded, vertices={}",opaque);
   }
-  testCounts.keySet().removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k));
-  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k));
+  testCounts.keySet().removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k)&&!fluidCache.contains(k));
+  active.removeIf(k->!cache.contains(k)&&!cutoutCache.contains(k)&&!translucentCache.contains(k)&&!fluidCache.contains(k));
+ }
+
+ /** Builds the water and lava surfaces of the section from the world (not from the Rust mesh). */
+ private static long uploadFluids(Pending p,GpuChunkCache.Key key){
+  if(!FLUIDS)return 0;
+  var builder=Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES,VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
+  int quads=FluidMesher.build(p.world(),p.x(),p.y(),p.z(),builder);
+  var built=builder.endNullable();
+  if(built==null)return 0;
+  var buffer=new VertexBuffer(GlUsage.STATIC_WRITE);
+  try{buffer.bind();buffer.upload(built);}catch(RuntimeException|LinkageError e){buffer.close();throw e;}finally{VertexBuffer.unbind();}
+  boolean stored=fluidCache.put(key,buffer,quads*6*32);
+  if(!stored)DIAG_UPLOAD_LOST.incrementAndGet();
+  return stored?quads:0;
  }
 
  private static long uploadShapeOpaque(Pending p,ShapeMesh m,GpuChunkCache.Key key){
