@@ -7,8 +7,8 @@ permissions:
   contents: read
 concurrency:
   group: zexora-alpha-${{ github.ref }}
-  # Let a running universal macOS build finish instead of cancelling it on every push.
-  cancel-in-progress: false
+  # Superseded release candidates must not produce distributable artifacts.
+  cancel-in-progress: ${{ github.ref == 'refs/heads/release/3.2.0' }}
 jobs:
   build:
     strategy:
@@ -28,7 +28,7 @@ jobs:
       run:
         shell: bash
     env:
-      BUILD_PLATFORM: zexora-preview
+      BUILD_PLATFORM: zexora-stable
       ZEXORA_VERSION: 3.2.0
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
@@ -92,6 +92,10 @@ jobs:
           fi
           cmake --preset default "${compiler_cache[@]}" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET" -D "Launcher_BUILD_PLATFORM=$BUILD_PLATFORM" -D Launcher_BUILD_ARTIFACT= -D Launcher_UPDATER_GITHUB_REPO= -D "Launcher_MSA_CLIENT_ID=$ZEXORA_MSA_CLIENT_ID" -D Launcher_CURSEFORGE_API_KEY= -D Launcher_IMGUR_CLIENT_ID= -D MACOSX_SPARKLE_UPDATE_PUBLIC_KEY= -D MACOSX_SPARKLE_UPDATE_FEED_URL= -D ZEXORA_ENABLE_UI_AUTOTEST=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
           python -c 'import os,pathlib; s=pathlib.Path("build/buildconfig/BuildConfig.cpp").read_text(encoding="utf-8"); assert "MSA_CLIENT_ID = " + chr(34) + os.environ["ZEXORA_MSA_CLIENT_ID"] + chr(34) + ";" in s, "Microsoft Client ID was not embedded in BuildConfig"; print("Microsoft Client ID embedded in generated build configuration")'
+      - name: Check stable version and channel
+        run: |
+          tr -d '\r' < build/CMakeCache.txt | grep -Fx 'Launcher_VERSION_PRERELEASE:STRING='
+          grep -F 'BUILD_PLATFORM = "zexora-stable";' build/buildconfig/BuildConfig.cpp
       - name: Compile
         run: cmake --build --preset default --config Release --parallel 2
       - name: Show macOS cache statistics

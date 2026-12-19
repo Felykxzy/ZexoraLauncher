@@ -22,7 +22,7 @@ jobs:
       run:
         shell: bash
     env:
-      BUILD_PLATFORM: zexora-preview
+      BUILD_PLATFORM: zexora-stable
       ZEXORA_VERSION: 3.2.0
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
