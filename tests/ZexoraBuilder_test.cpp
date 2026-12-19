@@ -140,6 +140,36 @@ class ZexoraBuilderTest : public QObject {
         QCOMPARE(Zexora::recommendedHeapMiB(32768), 8192);
     }
 
+    void presetRetriesOnlyIncompatibility()
+    {
+        Catalog catalog;
+        const PinnedPack preset{ "Test", "1.21.1", "fabric", { { "b", "a" }, { "b" } } };
+        int lookups = 0;
+        bool offline = false;
+        const CatalogRequest request = [&](Source source, const QString& path, const QUrlQuery& query) -> Result<QJsonDocument> {
+            if (path == "project/b/version")
+                ++lookups;
+            if (offline && path == "project/a/version")
+                return std::unexpected(QStringLiteral("offline"));
+            return catalog.callback()(source, path, query);
+        };
+        const auto full = resolvePreset(preset, request);
+        QVERIFY(full);
+        QCOMPARE(full->projects, preset.attempts.first());
+        QCOMPARE(full->pack.manifest.value("name").toString(), preset.name);
+        catalog.a = version("a", { "forge" });
+        lookups = 0;
+        const auto reduced = resolvePreset(preset, request);
+        QVERIFY(reduced);
+        QCOMPARE(reduced->projects, preset.attempts.last());
+        QCOMPARE(reduced->pack.manifest.value("files").toArray().size(), 1);
+        QCOMPARE(lookups, 1);
+        offline = true;
+        const auto failed = resolvePreset(preset, request);
+        QVERIFY(!failed);
+        QVERIFY(failed.error().contains("offline"));
+    }
+
     void pinnedPackIsFixedAndSafe()
     {
         const auto& pack = Zexora::Builder::pinnedPack();

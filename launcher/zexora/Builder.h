@@ -49,7 +49,13 @@ struct PinnedPack {
     QList<QStringList> attempts;
 };
 
+struct ResolvedPreset {
+    Pack pack;
+    QStringList projects;
+};
+
 const PinnedPack& pinnedPack();
+Result<ResolvedPreset> resolvePreset(const PinnedPack& preset, const CatalogRequest& request);
 const QStringList& loaders();
 QString loaderName(const QString& loader);
 Result<QList<Mod>> search(const QString& query, const Options& options, const CatalogRequest& request);

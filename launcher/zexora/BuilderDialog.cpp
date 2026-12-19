@@ -12,6 +12,7 @@
 #include <QFormLayout>
 #include <QJsonArray>
 #include <QLabel>
+#include <QMessageBox>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QNetworkAccessManager>
@@ -430,29 +431,31 @@ QString zexoraBuildPack(QWidget* parent, QNetworkAccessManager& network, const Q
 QString zexoraBuildPinnedPack(QWidget* parent, QNetworkAccessManager& network, const QString& output, QString& error)
 {
     const auto& pinned = Zexora::Builder::pinnedPack();
-    BuilderRequests requests(*parent, network);
-    QStringList failures;
-    for (const auto& mods : pinned.attempts) {
-        const auto pack = Zexora::Builder::resolve(mods, Options{ pinned.minecraft, pinned.loader, {} }, requests.catalog());
-        if (requests.cancelled()) {
-            error.clear();
-            return {};
-        }
-        if (!pack) {
-            failures.append(pack.error());
-            continue;
-        }
-        auto manifest = pack->manifest;
-        manifest.insert(QStringLiteral("name"), pinned.name);
-        const auto written = writePack(output, manifest);
-        if (!written) {
-            error = written.error();
-            return {};
-        }
-        return pinned.name;
+    error.clear();
+    const auto resolved = [&]() -> Result<ResolvedPreset> {
+        BuilderRequests requests(*parent, network);
+        auto result = resolvePreset(pinned, requests.catalog());
+        if (requests.cancelled())
+            return std::unexpected(QString());
+        return result;
+    }();
+    if (!resolved) {
+        error = resolved.error();
+        return {};
     }
-    error = failures.join('\n');
-    if (error.isEmpty())
-        error = zexoraText("The pack could not be prepared.", "Не удалось подготовить сборку.", "Не вдалося підготувати збірку.");
-    return {};
+    if (resolved->projects != pinned.attempts.first()) {
+        const auto prompt = zexoraText(
+            "The full pack is incompatible. Install these mods and their dependencies instead?\n\n%1",
+            "Полный набор несовместим. Установить эти моды и их зависимости?\n\n%1",
+            "Повний набір несумісний. Встановити ці моди та їхні залежності?\n\n%1");
+        if (QMessageBox::question(parent, pinned.name, prompt.arg(resolved->projects.join(", ")),
+                                  QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+            return {};
+    }
+    const auto written = writePack(output, resolved->pack.manifest);
+    if (!written) {
+        error = written.error();
+        return {};
+    }
+    return pinned.name;
 }

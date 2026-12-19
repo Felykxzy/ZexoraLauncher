@@ -215,6 +215,8 @@ Result<QJsonObject, Failure> Resolver::chooseMod(const Dependency& dependency)
                                     { "loaders", QString::fromUtf8(compact({ options.loader })) } });
     if (!response)
         return std::unexpected(Failure{ tr("Could not read releases for %1. %2").arg(nameOf(dependency.project), response.error()) });
+    if (!response->isArray())
+        return std::unexpected(Failure{ tr("Invalid version list for %1.").arg(nameOf(dependency.project)) });
     for (const auto& entry : response->array()) {
         const auto version = entry.toObject();
         if (version.value("project_id").toString() == dependency.project
@@ -450,13 +452,10 @@ Result<QList<Mod>> suggest(const QString& description, const Options& options, P
     return result;
 }
 
-Result<Pack> resolve(const QStringList& projects, const Options& options, const CatalogRequest& request)
+// Cache only successful responses, and only during this installation.
+static CatalogRequest cachedCatalog(const CatalogRequest& request)
 {
-    TRY(validate(options));
-    if (projects.isEmpty() || projects.size() > 100 || !std::ranges::all_of(projects, isIdentifier))
-        return std::unexpected(tr("Select between 1 and 100 valid Modrinth projects."));
-    QHash<QString, QJsonDocument> cached;
-    const CatalogRequest cache = [&](Source source, const QString& path, const QUrlQuery& query) -> Result<QJsonDocument> {
+    return [request, cached = QHash<QString, QJsonDocument>{}](Source source, const QString& path, const QUrlQuery& query) mutable -> Result<QJsonDocument> {
         const auto key = QString::number(static_cast<int>(source)) + ':' + path + '?' + query.query(QUrl::FullyEncoded);
         if (auto found = cached.constFind(key); found != cached.constEnd())
             return *found;
@@ -465,6 +464,14 @@ Result<Pack> resolve(const QStringList& projects, const Options& options, const 
             cached.insert(key, *response);
         return response;
     };
+}
+
+static Result<Pack> resolveAttempt(const QStringList& projects, const Options& options, const CatalogRequest& cache, bool& incompatible)
+{
+    incompatible = false;
+    TRY(validate(options));
+    if (projects.isEmpty() || projects.size() > 100 || !std::ranges::all_of(projects, isIdentifier))
+        return std::unexpected(tr("Select between 1 and 100 valid Modrinth projects."));
     QStringList failures;
     for (const auto& loader : options.loader.isEmpty() ? loaders() : QStringList{ options.loader }) {
         const Options chosen{ options.minecraft, loader, options.loaderVersion };
@@ -483,7 +490,32 @@ Result<Pack> resolve(const QStringList& projects, const Options& options, const 
             return std::unexpected(pack.error().reason);
         failures.append(info.name + ": " + pack.error().reason);
     }
+    incompatible = true;
     return std::unexpected(failures.join('\n'));
+}
+
+Result<Pack> resolve(const QStringList& projects, const Options& options, const CatalogRequest& request)
+{
+    bool incompatible;
+    return resolveAttempt(projects, options, cachedCatalog(request), incompatible);
+}
+
+Result<ResolvedPreset> resolvePreset(const PinnedPack& preset, const CatalogRequest& request)
+{
+    const auto catalog = cachedCatalog(request);
+    QStringList failures;
+    for (const auto& mods : preset.attempts) {
+        bool incompatible;
+        auto result = resolveAttempt(mods, { preset.minecraft, preset.loader, {} }, catalog, incompatible);
+        if (result) {
+            result->manifest.insert(QStringLiteral("name"), preset.name);
+            return ResolvedPreset{ *result, mods };
+        }
+        if (!incompatible)
+            return std::unexpected(result.error());
+        failures.append(result.error());
+    }
+    return std::unexpected(failures.isEmpty() ? tr("Empty pack preset.") : failures.join('\n'));
 }
 
 }

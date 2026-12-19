@@ -1,7 +1,7 @@
 name: Zexora — build and test
 on:
   push:
-    branches: [develop, prepare/stable, experimental/3.2.0-alpha.1, experimental/3.2.0-alpha.2, experimental/3.2.0-alpha.3]
+    branches: [develop, prepare/stable, release/3.2.0]
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
         shell: bash
     env:
       BUILD_PLATFORM: zexora-preview
-      ZEXORA_VERSION: 3.2.0-alpha.3
+      ZEXORA_VERSION: 3.2.0
       BUILD_TYPE: Release
       CMAKE_OSX_ARCHITECTURES: x86_64;arm64
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -217,6 +217,11 @@ jobs:
           }
           python tools/zexora_package_windows.py --tree alpha-install --out packages --version $env:ZEXORA_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = (Resolve-Path "packages/ZexoraLauncher-$env:ZEXORA_VERSION-Windows-x64.zip").Path
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+            if (-not $zip.GetEntry('zexoralauncher.exe')) { throw 'Missing launcher in Windows zip' }
+          } finally { $zip.Dispose() }
           $installer = (Resolve-Path packages/*-Setup.exe).Path
           $dest = Join-Path $env:RUNNER_TEMP 'zexora-installer-test'
           $save = Join-Path $env:APPDATA 'ZexoraLauncher\instances\ci-preserve\minecraft\saves\sentinel.txt'
@@ -225,15 +230,17 @@ jobs:
           $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
           $shortcut = Join-Path $desktop 'Zexora Launcher.lnk'
           $shell = New-Object -ComObject WScript.Shell
-          $previous = Join-Path $env:RUNNER_TEMP 'ZexoraLauncher-3.0.0-Setup.exe'
-          Invoke-WebRequest 'https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.0.0/ZexoraLauncher-3.0.0-Windows-x64-Setup.exe' -OutFile $previous
-          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '6b9881c344cf00c26cfdc29f23fc69f8c48be4291e429ba3a1cdac8248d80e55') { throw 'Unexpected 3.0.0 installer digest' }
+          $previous = Join-Path $env:RUNNER_TEMP 'ZexoraLauncher-3.1.0-Setup.exe'
+          Invoke-WebRequest 'https://github.com/Felykxzy/ZexoraLauncher/releases/download/v3.1.0/ZexoraLauncher-3.1.0-Windows-x64-Setup.exe' -OutFile $previous
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '26484e242a05b581dea503aa36dd8f9e5e6523a309f6d137cb5e13e9aa3a23c1') { throw 'Unexpected 3.1.0 installer digest' }
           $old = Start-Process $previous -ArgumentList "/S /D=$dest" -Wait -PassThru
           if ($old.ExitCode -ne 0) { throw 'Previous stable install failed' }
           for ($i=0; $i -lt 2; $i++) {
             $proc = Start-Process $installer -ArgumentList "/S /D=$dest" -Wait -PassThru
             if ($proc.ExitCode -ne 0 -or -not (Test-Path "$dest\zexoralauncher.exe") -or (Get-Content $save) -ne 'keep') { throw 'Install/reinstall preservation failed' }
             if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw 'Desktop shortcut missing' }
+            $version = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ZexoraLauncher').DisplayVersion
+            if ($version -ne $env:ZEXORA_VERSION) { throw 'Registry version mismatch' }
             $link = $shell.CreateShortcut($shortcut)
             if ($link.TargetPath -ne (Join-Path $dest 'zexoralauncher.exe') -or $link.WorkingDirectory -ne $dest) { throw 'Desktop shortcut has incorrect target or working directory' }
           }
@@ -303,6 +310,9 @@ jobs:
           macos=(*-macOS.dmg *-macOS.zip)
           test "${#win_linux[@]}" -eq 4
           test "${#macos[@]}" -eq 2
+          for package in "${win_linux[@]}" "${macos[@]}"; do
+            [[ "$package" == ZexoraLauncher-3.2.0-* && -s "$package" ]]
+          done
           sha256sum "${win_linux[@]}" > SHA256SUMS.txt
           sha256sum "${macos[@]}" > SHA256SUMS-macOS.txt
           sha256sum -c SHA256SUMS.txt
@@ -312,61 +322,3 @@ jobs:
           name: Zexora-all-platform-packages
           path: packages/
           if-no-files-found: error
-
-  publish-preview:
-    if: github.repository == 'Felykxzy/ZexoraLauncher' && github.ref == 'refs/heads/experimental/3.2.0-alpha.2'
-    needs: checksums
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: v3.2.0-alpha.2
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Zexora-all-platform-packages
-          path: packages
-      - name: Publish verified alpha packages
-        working-directory: packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          sha256sum -c SHA256SUMS.txt
-          sha256sum -c SHA256SUMS-macOS.txt
-          prefix="ZexoraLauncher-${TAG#v}"
-          files=("$prefix-Windows-x64-Setup.exe" "$prefix-Windows-x64.zip"
-                 "$prefix-Linux-x86_64.AppImage" "$prefix-Linux-x86_64.tar.gz"
-                 "$prefix-macOS.dmg" "$prefix-macOS.zip" SHA256SUMS.txt SHA256SUMS-macOS.txt)
-          for file in "${files[@]}"; do test -s "$file"; done
-
-          release_fields=tagName,targetCommitish,isPrerelease,isDraft
-          if ! release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json "$release_fields"); then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --draft --prerelease --latest=false --title "Zexora 3.2.0 Alpha 2" --notes-file - <<'NOTES'
-          Тестовая версия Zexora 3.2.0-alpha.2
-
-          - Doctor теперь называет недостающие моды и моды, из-за которых вылетела игра, а при нехватке памяти подсказывает размер для вашего компьютера.
-          - При первом запуске с пустой библиотекой показывается короткое приветствие из трёх шагов.
-          - Всё, что было в alpha.1: AI Builder на C++ без Python, проверка зависимостей модов, витрина сборок и предпросмотр обновлений модпаков.
-
-          Для теста на Windows распакуйте ZIP в отдельную папку и запустите zexoralauncher.exe. ZIP хранит данные рядом с лаунчером.
-          Для Linux и macOS можно выбрать отдельную папку данных параметром `--dir`.
-
-          Пакеты прошли CI для Windows x64, Linux x64 и macOS. Версия для macOS собрана для Intel и Apple Silicon.
-          Ручная игра с произвольными модами, вход через Microsoft и FPS на пользовательских ПК требуют отдельной проверки.
-          Контрольные суммы для пакетов приложены.
-          NOTES
-            release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json "$release_fields")
-          fi
-          jq -e --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
-            '.tagName == $tag and .isPrerelease and .targetCommitish == $sha' <<<"$release"
-          if [ "$(jq -r .isDraft <<<"$release")" = true ]; then
-            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
-          fi
-
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
-          diff -u <(printf '%s\n' "${files[@]}" | sort) <(
-            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.state == "uploaded") | .name' | sort
-          )

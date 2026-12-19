@@ -88,9 +88,10 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
                     continue;
                 if (name == expected)
                     package = asset;
-                checksums |= name == "SHA256SUMS.txt";
 #if defined(Q_OS_MACOS)
                 checksums |= name == "SHA256SUMS-macOS.txt";
+#else
+                checksums |= name == "SHA256SUMS.txt";
 #endif
             }
             if (!package.isEmpty() && checksums) {
@@ -108,7 +109,7 @@ inline void zexoraCheckRelease(QWidget* parent, bool interactive)
                 QMessageBox::information(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"), zexoraText("No newer release found.", "Новых версий нет.", "Нових версій немає."));
             return;
         }
-        if (interactive && installerDigest.size() == 32 && zexoraCanInstallWindowsUpdate()) {
+        if (installerDigest.size() == 32 && zexoraCanInstallWindowsUpdate()) {
             const auto approved = QMessageBox::question(parent, zexoraText("Zexora updates", "Обновления Zexora", "Оновлення Zexora"),
                 zexoraText("Download and verify %1? Zexora will close and open the installer when the download is ready.",
                     "Скачать и проверить %1? Когда загрузка завершится, Zexora закроется и откроет установщик.",
