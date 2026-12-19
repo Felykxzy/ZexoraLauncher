@@ -51,24 +51,7 @@ jobs:
           diff -u <(sha256sum "${files[@]:0:4}" | sort) <(sort SHA256SUMS.txt)
           diff -u <(sha256sum "${files[@]:4:2}" | sort) <(sort SHA256SUMS-macOS.txt)
           sha256sum "${files[@]}" | sort > ../expected
-          cat > ../notes.md <<'NOTES'
-          **Zexora Launcher 3.2.0 Stable** · Windows x64, Linux x64 и macOS (Intel и Apple Silicon)
-
-          - Zexora Pack устанавливает сборку Fabric 1.21.4 с модами оптимизации. Если полный набор несовместим, лаунчер покажет сокращённый список и попросит подтверждение. При сетевой ошибке установка остановится.
-          - AI Builder работает на C++ без Python. Он проверяет совместимость модов и добавляет обязательные зависимости Modrinth. Доступны ручной поиск, облачный подбор и локальная модель Ollama.
-          - Doctor находит недостающие моды, подсказывает возможные причины вылета и рекомендует объём памяти. При первом запуске появилась краткая настройка.
-          - Витрина показывает время игры. Перед обновлением сборок Modrinth можно просмотреть изменения файлов и сохранить копию.
-          - Установленная версия Windows может с вашего согласия скачать Setup и сверить SHA-256 с манифестом и GitHub. Для других платформ доступна страница релиза.
-
-          **Обновление с 3.1.0** — закройте игру и лаунчер, сохраните копию миров и запустите Setup. Профиль Stable сохраняется. Если использовали переносимую альфу, сохраните её папку отдельно.
-
-          [Сборка и тесты №51](https://github.com/Felykxzy/ZexoraLauncher/actions/runs/50522754956) включают проверку установки Windows поверх 3.1.0, интерфейса EN/RU/UK и демо-запусков на Linux. Вход Microsoft с реальным аккаунтом, произвольные модпаки и производительность на вашем ПК требуют отдельной проверки.
-
-          SHA256SUMS.txt относится к Windows и Linux, SHA256SUMS-macOS.txt — к macOS. Windows и Linux без цифровой подписи, macOS с локальной подписью без нотариального заверения. Экспериментальный рендерер не включён.
-          NOTES
-          gh release create "$TAG" --target "$SOURCE_SHA" --draft --title "Zexora 3.2.0 Stable" --notes-file ../notes.md
-          release_id=$(gh api "repos/$GH_REPO/releases" | jq -er --arg tag "$TAG" --arg sha "$SOURCE_SHA" '
-            [.[] | select(.tag_name == $tag and .draft and .target_commitish == $sha)] | if length == 1 then .[0].id else error("No unique matching draft") end')
+          release_id=489363599
           endpoint="repos/$GH_REPO/releases/$release_id"
           gh api "$endpoint" | jq -e --arg sha "$SOURCE_SHA" --arg tag "$TAG" '
             .tag_name == $tag and .draft and (.prerelease == false) and .target_commitish == $sha'
@@ -77,8 +60,13 @@ jobs:
             gh api "$endpoint" --jq '.assets[] | select(.state == "uploaded" and .size > 0) | [(.digest | sub("^sha256:";"")), .name] | join("  ")' | sort > ../remote
             diff -u ../expected ../remote
           }
+          for delay in 2 4 8 16; do
+            if verify_assets; then break; fi
+            sleep "$delay"
+          done
           verify_assets
-          gh release edit "$TAG" --draft=false --latest
+          gh api --method PATCH "$endpoint" -F draft=false -f make_latest=true --jq .html_url
+          sleep 4
           test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE_SHA"
           verify_assets
           test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$TAG"
